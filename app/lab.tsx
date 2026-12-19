@@ -27,6 +27,14 @@ function LabScreen() {
   const [state, setState] = useState<player.PlaybackState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fading = useRef(false);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    cancelled.current = false;
+    return () => {
+      cancelled.current = true;
+    };
+  }, []);
 
   const run = useCallback(async (fn: () => Promise<void>) => {
     try {
@@ -60,24 +68,30 @@ function LabScreen() {
       await player.play({ deviceId, uris: list });
     });
 
-  const fade = () =>
-    run(async () => {
-      if (!deviceId || fading.current) return;
-      fading.current = true;
-      try {
-        const delay = FADE_MS / STEPS;
-        for (let i = 1; i <= STEPS; i++) {
-          await player.setVolume(deviceId, 100 - (100 * i) / STEPS);
-          await wait(delay);
-        }
-        for (let i = 1; i <= STEPS; i++) {
-          await player.setVolume(deviceId, (100 * i) / STEPS);
-          await wait(delay);
-        }
-      } finally {
-        fading.current = false;
+  const fade = async () => {
+    if (!deviceId || fading.current) return;
+    fading.current = true;
+    const original = devices.find((d) => d.id === deviceId)?.volumePercent ?? 100;
+    let failure: unknown = null;
+    try {
+      const delay = FADE_MS / STEPS;
+      for (let i = 1; i <= STEPS && !cancelled.current; i++) {
+        await player.setVolume(deviceId, 100 - (100 * i) / STEPS);
+        await wait(delay);
       }
-    });
+      for (let i = 1; i <= STEPS && !cancelled.current; i++) {
+        await player.setVolume(deviceId, (100 * i) / STEPS);
+        await wait(delay);
+      }
+    } catch (e) {
+      failure = e;
+    }
+    if (failure || cancelled.current) {
+      await player.setVolume(deviceId, original).catch(() => {});
+    }
+    fading.current = false;
+    if (failure && !cancelled.current) setError(describeSpotifyError(failure));
+  };
 
   return (
     <ScreenShell title="Laboratoire (spike)">
