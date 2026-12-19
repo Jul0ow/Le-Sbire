@@ -46,6 +46,12 @@ export const DEFAULT_MASTER = 50;
 const RECENT_MAX = 5;
 /** Écart toléré entre le volume lu et le dernier volume envoyé (arrondis Spotify). */
 const EXTERNAL_VOLUME_TOLERANCE = 2;
+/**
+ * Délai après notre dernier setVolume avant d'adopter un volume externe :
+ * `/me/player` renvoie souvent un palier de fondu antérieur pendant quelques
+ * centaines de ms, ce qui ferait baisser `master` à tort.
+ */
+export const ADOPT_SETTLE_MS = 3000;
 
 const NO_DEVICE = 'Aucun appareil Spotify actif';
 const EMPTY_AMBIANCE = 'Ambiance vide';
@@ -75,6 +81,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
   let errorFromSync = false;
   let ambiances: Map<string, number> | null = null;
   let currentOffset = 0;
+  let lastSetAt: number | null = null;
   let currentUris: string[] = [];
   const recentUris = new Map<string, string[]>();
 
@@ -102,6 +109,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
     async function setVol(deviceId: string, percent: number) {
       const v = Math.round(clampPercent(percent));
       await player.setVolume(deviceId, v);
+      lastSetAt = deps.now();
       set({ lastSetVolume: v });
     }
 
@@ -175,6 +183,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
           if (
             external !== null &&
             lastSetVolume !== null &&
+            (lastSetAt === null || deps.now() - lastSetAt > ADOPT_SETTLE_MS) &&
             Math.abs(external - lastSetVolume) > EXTERNAL_VOLUME_TOLERANCE
           ) {
             set({ master: clampPercent(external - currentOffset) });

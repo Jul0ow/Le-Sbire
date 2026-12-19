@@ -4,7 +4,7 @@ import type { TrackEntry } from '../../domain/types';
 import type { PlaybackState } from '../../spotify/player';
 import { SpotifyError } from '../../spotify/client';
 import type { FadeDeps, FadeOptions } from '../fader';
-import { createEngine } from '../engine';
+import { ADOPT_SETTLE_MS, createEngine } from '../engine';
 
 type Fade = (
   from: number,
@@ -73,13 +73,15 @@ async function setup(opts: { offsetB?: number } = {}) {
     await deps.setVolume(to);
     return 'done';
   });
-  const engine = createEngine({ player, repo, fade, rng: () => 0.5, now: () => 0, sleep: async () => {} });
+  const clock = { now: 0 };
+  const engine = createEngine({ player, repo, fade, rng: () => 0.5, now: () => clock.now, sleep: async () => {} });
   return {
     repo,
     player,
     fade,
     engine,
     log,
+    clock,
     a,
     b,
     empty,
@@ -176,10 +178,40 @@ describe('engine', () => {
     t.engine.getState().selectDevice('dev1');
     await t.engine.getState().setMaster(60);
     expect(t.engine.getState().lastSetVolume).toBe(60);
+    t.clock.now += ADOPT_SETTLE_MS + 1;
     t.setState({ ...playing(40), isPlaying: false });
     await t.engine.getState().playAmbiance(t.a.id);
 
     expect(t.engine.getState().master).toBe(40);
+    expect(t.log).toContain('fade:0->40');
+  });
+
+  it('does not adopt a lagging volume read while our own fade settles', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(50);
+    t.clock.now += ADOPT_SETTLE_MS + 1;
+    t.setState(playing(50));
+    // Fondu sortant de A interrompu au palier 25 par le tap sur B.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    t.fade.mockImplementationOnce(async (_from, _to, deps, o) => {
+      await deps.setVolume(25);
+      await gate;
+      return o?.signal?.aborted ? 'aborted' : 'done';
+    });
+    const p1 = t.engine.getState().playAmbiance(t.a.id);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.engine.getState().lastSetVolume).toBe(25);
+    t.clock.now += 250;
+    // /me/player en retard : renvoie encore un palier antérieur.
+    t.setState(playing(30));
+    const p2 = t.engine.getState().playAmbiance(t.b.id);
+    release();
+    await Promise.all([p1, p2]);
+
+    expect(t.engine.getState().master).toBe(50);
+    expect(t.player.play).toHaveBeenCalledTimes(1);
     expect(t.log).toContain('fade:0->40');
   });
 
