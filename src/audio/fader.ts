@@ -1,5 +1,8 @@
 import { SpotifyError } from '../spotify/client';
 
+/** Durée par défaut d'un fondu. */
+export const FADE_MS = 2500;
+
 export type FadeDeps = {
   setVolume(p: number): Promise<void>;
   sleep(ms: number): Promise<void>;
@@ -23,7 +26,7 @@ export async function fade(
   deps: FadeDeps,
   opts: FadeOptions = {},
 ): Promise<'done' | 'aborted' | 'unsupported'> {
-  const { durationMs = 2500, steps = 10, signal } = opts;
+  const { durationMs = FADE_MS, steps = 10, signal } = opts;
   if (signal?.aborted) return 'aborted';
   if (from === to) return 'done';
   const interval = durationMs / steps;

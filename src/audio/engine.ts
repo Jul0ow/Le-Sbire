@@ -7,7 +7,9 @@ import { effectiveVolume } from '../domain/volume';
 import { SpotifyError } from '../spotify/client';
 import { describeSpotifyError } from '../spotify/errors';
 import * as spotifyPlayer from '../spotify/player';
-import { fade as realFade } from './fader';
+import { FADE_MS, fade as realFade } from './fader';
+
+export { FADE_MS };
 
 export type EnginePlayer = Pick<
   typeof spotifyPlayer,
@@ -53,12 +55,15 @@ const EXTERNAL_VOLUME_TOLERANCE = 2;
  * centaines de ms, ce qui ferait baisser `master` à tort.
  */
 export const ADOPT_SETTLE_MS = 3000;
+/** Cadence de sync() sur l'écran de jeu. */
+export const SYNC_MS = 5000;
 /**
  * Enchaînement : quand le dernier morceau de la liste envoyée à Spotify a moins
- * de 20 s restantes, le moteur relance une liste fraîche de la même ambiance
- * (sync toutes les 5 s, donc au moins 3 occasions avant la fin).
+ * de ce délai restant, le moteur passe en fondu à une liste fraîche de la même
+ * ambiance. Assez pour qu'un sync tombe dans la fenêtre et que le fondu sortant
+ * se termine avant la fin du morceau, sans en couper davantage.
  */
-export const CONTINUE_BEFORE_END_MS = 20000;
+export const CONTINUE_BEFORE_END_MS = SYNC_MS + FADE_MS + 2000;
 /** Lecture arrêtée « en fin de morceau » : progression à 0 ou à moins d'1 s de la fin. */
 const STOPPED_AT_END_MS = 1000;
 
@@ -253,21 +258,34 @@ export function createEngine(deps: EngineDeps): EngineStore {
 
     /**
      * Enchaînement automatique : liste fraîche de la même ambiance sur le même
-     * appareil, sans fondu sortant, au volume effectif courant. Une action
-     * utilisateur ultérieure la remplace (jeton).
+     * appareil. `faded` (fin du dernier morceau encore en cours) : passage en
+     * fondu comme ⏭. Sinon (lecture déjà arrêtée) : pas de fondu sortant, juste
+     * le volume effectif courant. Une action utilisateur la remplace (jeton,
+     * signal qui interrompt le fondu).
      */
-    const continueAmbiance = (id: string): Promise<void> =>
+    const continueAmbiance = (id: string, faded: boolean): Promise<void> =>
       run(
-        () => continueAmbiance(id),
-        async ({ stale }) => {
+        () => continueAmbiance(id, faded),
+        async ({ signal, stale }) => {
           const deviceId = requireDevice();
           const [uris, offset] = await freshList(id);
           if (stale()) return;
           if (uris.length === 0) throw new EngineError(EMPTY_AMBIANCE);
+          if (faded && get().volumeSupported) {
+            const from = get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
+            if (from > 0) {
+              await doFade(deviceId, from, 0, signal);
+              if (stale()) return;
+            }
+          }
           await player.play({ deviceId, uris });
           if (stale()) return;
           started(id, uris, offset);
           continuationBlocked = false;
+          if (faded && get().volumeSupported) {
+            const r = await doFade(deviceId, 0, effectiveVolume(get().master, offset), signal);
+            if (r !== 'done' || stale()) return;
+          }
           await reachTarget(deviceId, offset);
         },
         true,
@@ -386,7 +404,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
       if (!playback) {
         set({ isPlaying: false });
         // Lecture arrêtée d'elle-même (fin de liste) : on enchaîne.
-        if (canContinue) await continueAmbiance(currentAmbianceId);
+        if (canContinue) await continueAmbiance(currentAmbianceId, false);
         return;
       }
       const uri = playback.trackUri;
@@ -397,16 +415,18 @@ export function createEngine(deps: EngineDeps): EngineStore {
       if (!canContinue || currentUris.length === 0) return;
 
       const remaining = playback.durationMs - playback.progressMs;
+      // Morceau très court (< 2 fenêtres) : on ne l'écourte pas, le chemin « arrêté » enchaînera.
       const lastPlaying =
         playback.isPlaying &&
         uri === currentUris[currentUris.length - 1] &&
-        playback.durationMs > 0 &&
+        playback.durationMs > CONTINUE_BEFORE_END_MS * 2 &&
         remaining < CONTINUE_BEFORE_END_MS;
       const stoppedAtEnd =
         !playback.isPlaying &&
         (uri === null || currentUris.includes(uri)) &&
         (playback.progressMs === 0 || remaining <= STOPPED_AT_END_MS);
-      if (lastPlaying || stoppedAtEnd) await continueAmbiance(currentAmbianceId);
+      if (lastPlaying) await continueAmbiance(currentAmbianceId, true);
+      else if (stoppedAtEnd) await continueAmbiance(currentAmbianceId, false);
     };
 
     const retry = async (): Promise<void> => {

@@ -4,7 +4,8 @@ import { useQueries } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEngine } from '@/audio/engine';
+// SYNC_MS : cadence de lecture de l'état Spotify, partagée avec la fenêtre d'enchaînement du moteur.
+import { SYNC_MS, useEngine } from '@/audio/engine';
 import { keys, useActiveBoard, useAmbiances, useEntries, useRepo } from '@/data/queries';
 import { LibraryModal } from '@/play/LibraryModal';
 import { MASTER_KEY, MASTER_STEP, stepMaster } from '@/play/master';
@@ -17,9 +18,6 @@ import { SpotifyAttribution } from '@/ui/SpotifyAttribution';
 import { TileGrid } from '@/ui/TileGrid';
 import { colors, spacing } from '@/ui/theme';
 
-// Lecture de l'état Spotify ; 5 s laisse plusieurs occasions d'enchaîner avant la fin
-// de liste (fenêtre de CONTINUE_BEFORE_END_MS = 20 s dans le moteur).
-const SYNC_MS = 5000;
 
 function NowPlaying({ ambianceId, uri }: { ambianceId: string; uri: string | null }) {
   const entry = useEntries(ambianceId).data?.find((e) => e.trackUri === uri);

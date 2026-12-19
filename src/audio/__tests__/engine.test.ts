@@ -4,7 +4,7 @@ import type { TrackEntry } from '../../domain/types';
 import type { PlaybackState } from '../../spotify/player';
 import { SpotifyError } from '../../spotify/client';
 import type { FadeDeps, FadeOptions } from '../fader';
-import { ADOPT_SETTLE_MS, createEngine } from '../engine';
+import { ADOPT_SETTLE_MS, CONTINUE_BEFORE_END_MS, createEngine, FADE_MS, SYNC_MS } from '../engine';
 
 type Fade = (
   from: number,
@@ -382,9 +382,13 @@ describe('engine (enchaînement de la même ambiance)', () => {
     durationMs: 200000,
   });
 
-  it('plays a fresh list when the last track has < 20 s left, without fade-out', async () => {
+  it('near-end window is sync + fade + 2 s', () => {
+    expect(CONTINUE_BEFORE_END_MS).toBe(SYNC_MS + FADE_MS + 2000);
+  });
+
+  it('near the end of the last track: fade-out, fresh list, fade-in', async () => {
     const t = await started();
-    t.setState(atEnd(t.last, 15000));
+    t.setState(atEnd(t.last, CONTINUE_BEFORE_END_MS - 1000));
     await t.engine.getState().sync();
 
     expect(t.player.play).toHaveBeenCalledTimes(2);
@@ -394,9 +398,8 @@ describe('engine (enchaînement de la même ambiance)', () => {
     // Récents en fin de liste : le morceau qui se termine ne repart pas en tête.
     expect(call.uris[0]).not.toBe(t.last);
     expect(call.uris.slice(-2)).toEqual([t.first[0], t.last]);
-    expect(t.fade).not.toHaveBeenCalled();
-    // Volume déjà au volume effectif : aucun palier.
-    expect(t.player.setVolume).not.toHaveBeenCalled();
+    // Passage en fondu, comme ⏭ : jamais de coupure nette.
+    expect(t.log).toEqual(['getState', 'fade:50->0', 'vol:0', `play:${call.uris[0]}`, 'fade:0->50', 'vol:50']);
     const s = t.engine.getState();
     expect(s.currentAmbianceId).toBe(t.a.id);
     expect(s.currentTrackUri).toBe(call.uris[0]);
@@ -404,9 +407,9 @@ describe('engine (enchaînement de la même ambiance)', () => {
     expect(s.error).toBeNull();
   });
 
-  it('does not continue while the last track has more than 20 s left', async () => {
+  it('does not continue while the last track has more than the window left', async () => {
     const t = await started();
-    t.setState(atEnd(t.last, 60000));
+    t.setState(atEnd(t.last, CONTINUE_BEFORE_END_MS + 1000));
     await t.engine.getState().sync();
     expect(t.player.play).toHaveBeenCalledTimes(1);
   });
@@ -516,4 +519,49 @@ describe('engine (enchaînement de la même ambiance)', () => {
     expect(t.player.play).toHaveBeenCalledTimes(2);
     expect(t.engine.getState().error).toBe('Aucun appareil Spotify actif');
   });
+
+  it('the stopped path has no fade-out', async () => {
+    const t = await started();
+    t.setState({ ...atEnd(t.last, 0, false), progressMs: 0 });
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    expect(t.fade.mock.calls.filter(([, to]) => to === 0)).toEqual([]);
+  });
+
+  it('a last track shorter than twice the window is not cut early', async () => {
+    const t = await started();
+    const durationMs = CONTINUE_BEFORE_END_MS * 2 - 1000;
+    t.setState({ ...atEnd(t.last, 3000), durationMs, progressMs: durationMs - 3000 });
+    await t.engine.getState().sync();
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+    // Il s'arrête : le chemin « arrêté » enchaîne.
+    t.setState(null);
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('a user tap during the near-end fade-out wins', async () => {
+    const t = await started();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    t.fade.mockImplementationOnce(async (_from, _to, deps, o) => {
+      await deps.setVolume(25);
+      await gate;
+      return o?.signal?.aborted ? 'aborted' : 'done';
+    });
+    t.setState(atEnd(t.last, 5000));
+    const s = t.engine.getState().sync();
+    await tick();
+    expect(t.fade).toHaveBeenCalledTimes(1);
+    t.setState(null);
+    await t.engine.getState().playAmbiance(t.b.id);
+    release();
+    await s;
+
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    expect(t.player.play.mock.calls[1][0].uris[0]).toContain(t.b.id);
+    expect(t.engine.getState().currentAmbianceId).toBe(t.b.id);
+  });
 });
+
