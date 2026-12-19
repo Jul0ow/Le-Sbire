@@ -1,6 +1,7 @@
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Slot, Tabs, useRouter, useSegments } from 'expo-router';
+import { useToReview } from '@/data/queries';
 import { colors, spacing } from '@/ui/theme';
 
 // Les écrans de préparation ; les tâches suivantes ajoutent leurs entrées ici.
@@ -8,11 +9,18 @@ export const PREP_ROUTES = [
   { name: 'library', title: 'Bibliothèque', icon: 'bookshelf', href: '/prep/library' },
   { name: 'explore', title: 'Explorer', icon: 'magnify', href: '/prep/explore' },
   { name: 'triage', title: 'Trier', icon: 'playlist-check', href: '/prep/triage' },
+  { name: 'review', title: 'À revoir', icon: 'history', href: '/prep/review' },
+  { name: 'boards', title: 'Tableaux', icon: 'view-grid', href: '/prep/boards' },
 ] as const;
 
 const WIDE = 900;
 
+function useReviewCount() {
+  return useToReview().data?.length ?? 0;
+}
+
 function Sidebar() {
+  const reviewCount = useReviewCount();
   const router = useRouter();
   const segments = useSegments() as string[];
   const current = segments[1];
@@ -28,6 +36,11 @@ function Sidebar() {
         >
           <MaterialCommunityIcons name={r.icon} size={20} color={colors.text} />
           <Text style={styles.itemLabel}>{r.title}</Text>
+          {r.name === 'review' && reviewCount > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{reviewCount}</Text>
+            </View>
+          ) : null}
         </Pressable>
       ))}
     </View>
@@ -35,6 +48,7 @@ function Sidebar() {
 }
 
 export default function PrepLayout() {
+  const reviewCount = useReviewCount();
   const { width } = useWindowDimensions();
   if (Platform.OS === 'web' && width >= WIDE) {
     return (
@@ -61,6 +75,7 @@ export default function PrepLayout() {
           name={r.name}
           options={{
             title: r.title,
+            tabBarBadge: r.name === 'review' && reviewCount > 0 ? reviewCount : undefined,
             tabBarIcon: ({ color, size }) => (
               <MaterialCommunityIcons name={r.icon} size={size} color={color as string} />
             ),
@@ -68,6 +83,7 @@ export default function PrepLayout() {
         />
       ))}
       <Tabs.Screen name="ambiance/[id]" options={{ href: null }} />
+      <Tabs.Screen name="board/[id]" options={{ href: null }} />
     </Tabs>
   );
 }
@@ -91,5 +107,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   itemActive: { backgroundColor: colors.border },
-  itemLabel: { color: colors.text, fontSize: 16 },
+  itemLabel: { color: colors.text, fontSize: 16, flex: 1 },
+  badge: {
+    backgroundColor: colors.danger,
+    borderRadius: 10,
+    minWidth: 20,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  badgeText: { color: colors.text, fontSize: 12, fontWeight: '700' },
 });
