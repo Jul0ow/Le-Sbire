@@ -1,3 +1,4 @@
+import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { LibraryRepo } from '../data/repo';
@@ -362,6 +363,13 @@ export function getEngine(): EngineStore {
   }));
 }
 
+const EngineContext = createContext<EngineStore | null>(null);
+
+/** Injecte un moteur (tests) ; sans fournisseur, l'app utilise getEngine(). */
+export function EngineProvider({ engine, children }: { engine: EngineStore; children: ReactNode }) {
+  return createElement(EngineContext.Provider, { value: engine }, children);
+}
+
 export function useEngine<T>(selector: (s: EngineState) => T): T {
-  return useStore(getEngine(), selector);
+  return useStore(useContext(EngineContext) ?? getEngine(), selector);
 }
