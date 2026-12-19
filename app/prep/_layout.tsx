@@ -6,6 +6,8 @@ import { colors, spacing } from '@/ui/theme';
 // Les écrans de préparation ; les tâches suivantes ajoutent leurs entrées ici.
 export const PREP_ROUTES = [
   { name: 'library', title: 'Bibliothèque', icon: 'bookshelf', href: '/prep/library' },
+  { name: 'explore', title: 'Explorer', icon: 'magnify', href: '/prep/explore' },
+  { name: 'triage', title: 'Trier', icon: 'playlist-check', href: '/prep/triage' },
 ] as const;
 
 const WIDE = 900;
