@@ -15,11 +15,14 @@ export type SpotifyErrorKind =
 export class SpotifyError extends Error {
   readonly status: number;
   readonly kind: SpotifyErrorKind;
-  constructor(message: string, status: number, kind: SpotifyErrorKind) {
+  /** Cause Spotify (`error.reason`), ex. PREMIUM_REQUIRED, NO_ACTIVE_DEVICE. */
+  readonly reason?: string;
+  constructor(message: string, status: number, kind: SpotifyErrorKind, reason?: string) {
     super(message);
     this.name = 'SpotifyError';
     this.status = status;
     this.kind = kind;
+    this.reason = reason;
   }
 }
 
@@ -52,13 +55,13 @@ async function readError(res: Response): Promise<{ message?: string; reason?: st
 
 function toError(status: number, path: string, err: { message?: string; reason?: string }): SpotifyError {
   const msg = err.message ?? `Erreur Spotify ${status}`;
-  if (status === 404 && err.reason === 'NO_ACTIVE_DEVICE') return new SpotifyError(msg, status, 'no_device');
+  if (status === 404 && err.reason === 'NO_ACTIVE_DEVICE') return new SpotifyError(msg, status, 'no_device', err.reason);
   if (status === 403) {
     const kind = path.startsWith('/me/player/volume') ? 'volume_unsupported' : 'forbidden';
-    return new SpotifyError(msg, status, kind);
+    return new SpotifyError(msg, status, kind, err.reason);
   }
-  if (status === 429) return new SpotifyError(msg, status, err.reason === 'QUOTA_EXCEEDED' ? 'quota' : 'rate_limited');
-  return new SpotifyError(msg, status, 'other');
+  if (status === 429) return new SpotifyError(msg, status, err.reason === 'QUOTA_EXCEEDED' ? 'quota' : 'rate_limited', err.reason);
+  return new SpotifyError(msg, status, 'other', err.reason);
 }
 
 export async function spotifyFetch<T>(path: string, init: RequestInit = {}): Promise<T | null> {

@@ -63,6 +63,16 @@ describe('player', () => {
     ]);
   });
 
+  it('getDevices drops devices whose id is null', async () => {
+    f.mockResolvedValue({
+      devices: [
+        { id: null, name: 'Ghost', type: 'Speaker', is_active: false, volume_percent: null, supports_volume: false },
+        { id: 'a', name: 'Phone', type: 'Smartphone', is_active: true, volume_percent: 40, supports_volume: true },
+      ],
+    });
+    expect((await player.getDevices()).map((d) => d.id)).toEqual(['a']);
+  });
+
   it('getState returns null on 204 and maps fields otherwise', async () => {
     expect(await player.getState()).toBeNull();
     f.mockResolvedValue({

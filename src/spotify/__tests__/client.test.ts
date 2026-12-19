@@ -105,6 +105,12 @@ describe('spotifyFetch', () => {
     expect(await kindOf(spotifyFetch('/me/player/volume?volume_percent=5', { method: 'PUT' }))).toBe('volume_unsupported');
   });
 
+  it('exposes Spotify error.reason on SpotifyError', async () => {
+    fetchMock.mockResolvedValue(res(403, { error: { reason: 'PREMIUM_REQUIRED' } }));
+    const e = (await spotifyFetch('/me/player/play', { method: 'PUT' }).catch((x: unknown) => x)) as SpotifyError;
+    expect(e.reason).toBe('PREMIUM_REQUIRED');
+  });
+
   it('other 403 maps to forbidden', async () => {
     fetchMock.mockResolvedValue(res(403, { error: { reason: 'PREMIUM_REQUIRED' } }));
     expect(await kindOf(spotifyFetch('/me/player/play', { method: 'PUT' }))).toBe('forbidden');
