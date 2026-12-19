@@ -16,6 +16,8 @@ jest.mock('@/spotify/tokenStore', () => ({
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { createMemoryRepo } from '@/data/memoryRepo';
+import { SpotifyError } from '@/spotify/client';
+import * as player from '@/spotify/player';
 import { renderWithProviders } from '@/test-utils/renderWithProviders';
 import Review from '../../../app/prep/review';
 
@@ -61,4 +63,20 @@ test('review discard marks discarded', async () => {
   await waitFor(() => expect(screen.queryByText('Zappé')).toBeNull());
   const [e] = await repo.listEntries(a.id);
   expect(e.status).toBe('discarded');
+});
+
+test('« Changer d’appareil » shows the device picker', async () => {
+  const { repo } = await setup();
+  await renderWithProviders(<Review />, { repo });
+  await fireEvent.press(await screen.findByLabelText('Changer d’appareil'));
+  expect(await screen.findByText('Choisis l’appareil où écouter l’extrait.')).toBeTruthy();
+});
+
+test('a vanished device (no_device) on Écouter falls back to the picker', async () => {
+  (player.play as jest.Mock).mockRejectedValueOnce(new SpotifyError('Device not found', 404, 'no_device'));
+  const { repo } = await setup();
+  await renderWithProviders(<Review />, { repo });
+  await fireEvent.press(await screen.findByLabelText('Écouter Zappé'));
+  expect(await screen.findByText('Choisis l’appareil où écouter l’extrait.')).toBeTruthy();
+  expect(screen.getByText('Aucun appareil Spotify actif')).toBeTruthy();
 });

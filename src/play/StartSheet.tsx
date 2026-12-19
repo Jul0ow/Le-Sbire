@@ -25,7 +25,7 @@ export function StartSheet({ onStart, onCancel, initialDeviceId = null }: Props)
     void (async () => {
       const [last, saved] = await Promise.all([prefs.get(LAST_DEVICE_KEY), prefs.get(MASTER_KEY)]);
       if (!live) return;
-      setDeviceId((d) => d ?? last);
+      setDeviceId((d) => d ?? (last || null));
       setMaster(parseMaster(saved));
     })();
     return () => {

@@ -23,9 +23,10 @@ jest.mock('@/spotify/tokenStore', () => ({
 }));
 
 import { Platform } from 'react-native';
-import { act, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { createMemoryRepo } from '@/data/memoryRepo';
+import { SpotifyError } from '@/spotify/client';
 import * as player from '@/spotify/player';
 import { getTriageStore } from '@/prep/useTriage';
 import { renderWithProviders } from '@/test-utils/renderWithProviders';
@@ -99,4 +100,22 @@ test('right arrow skips, queue end shows File terminée', async () => {
   await screen.findByText('Titre2');
   await press('ArrowRight');
   expect(await screen.findByText('File terminée')).toBeTruthy();
+});
+
+test('« Changer d’appareil » forgets the remembered device and shows the picker', async () => {
+  await setup();
+  await fireEvent.press(screen.getByLabelText('Changer d’appareil'));
+  expect(await screen.findByText('Choisis l’appareil où écouter les extraits.')).toBeTruthy();
+  expect(mockPrefs.lastDeviceId).toBe('');
+});
+
+test('a vanished device (no_device) falls back to the picker', async () => {
+  (player.play as jest.Mock).mockRejectedValueOnce(new SpotifyError('Device not found', 404, 'no_device'));
+  const repo = createMemoryRepo();
+  mockPrefs.lastDeviceId = 'gone';
+  await getTriageStore(repo).getState().load([track(1)]);
+  await renderWithProviders(<Triage />, { repo });
+  expect(await screen.findByText('Choisis l’appareil où écouter les extraits.')).toBeTruthy();
+  expect(screen.getByText('Aucun appareil Spotify actif')).toBeTruthy();
+  expect(mockPrefs.lastDeviceId).toBe('');
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAmbiances, useResetSkips, useToReview, useUpsertEntry } from '@/data/queries';
 import type { TrackEntry } from '@/domain/types';
+import { SpotifyError } from '@/spotify/client';
 import { describeSpotifyError } from '@/spotify/errors';
 import * as player from '@/spotify/player';
 import { prefs } from '@/spotify/tokenStore';
@@ -20,11 +21,12 @@ export default function Review() {
   const upsert = useUpsertEntry();
   const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
   const [pickFor, setPickFor] = useState<TrackEntry | null>(null);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void prefs.get(LAST_DEVICE_KEY).then((id) => alive && setDeviceId(id));
+    void prefs.get(LAST_DEVICE_KEY).then((id) => alive && setDeviceId(id || null));
     return () => {
       alive = false;
     };
@@ -38,7 +40,20 @@ export default function Review() {
         positionMs: Math.floor(e.durationMs * EXCERPT_RATIO),
       })
       .then(() => setError(null))
-      .catch((err) => setError(describeSpotifyError(err)));
+      .catch((err: unknown) => {
+        setError(describeSpotifyError(err));
+        // Appareil disparu : on rouvre le choix, l'extrait repartira sur le nouvel appareil.
+        if (err instanceof SpotifyError && err.kind === 'no_device') {
+          forgetDevice();
+          setPickFor(e);
+        }
+      });
+  };
+  // Oublie l'appareil retenu et affiche le choix d'appareil.
+  const forgetDevice = () => {
+    setDeviceId(null);
+    setPicking(true);
+    void prefs.set(LAST_DEVICE_KEY, '');
   };
   const onListen = (e: TrackEntry) => {
     if (deviceId) listen(e, deviceId);
@@ -54,19 +69,22 @@ export default function Review() {
   return (
     <ScreenShell title="À revoir">
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {pickFor ? (
+      {pickFor || picking ? (
         <View style={styles.pick}>
-          <Text style={styles.muted}>Choisis l'appareil où écouter l'extrait.</Text>
+          <Text style={styles.muted}>Choisis l’appareil où écouter l’extrait.</Text>
           <DevicePicker
             onSelect={(id) => {
               setDeviceId(id);
+              setPicking(false);
               const e = pickFor;
               setPickFor(null);
-              listen(e, id);
+              if (e) listen(e, id);
             }}
           />
         </View>
-      ) : null}
+      ) : (
+        <Button title="Changer d’appareil" onPress={forgetDevice} />
+      )}
       {toReview.isSuccess && rows.length === 0 ? (
         <Text style={styles.muted}>Rien à revoir</Text>
       ) : null}

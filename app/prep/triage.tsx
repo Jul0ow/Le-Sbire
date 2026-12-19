@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,7 @@ import type { Ambiance } from '@/domain/types';
 import { MAX_PINNED } from '@/prep/triageStore';
 import { useKeyboardShortcuts } from '@/prep/useKeyboardShortcuts';
 import { useTriage } from '@/prep/useTriage';
+import { SpotifyError } from '@/spotify/client';
 import * as player from '@/spotify/player';
 import { describeSpotifyError } from '@/spotify/errors';
 import { prefs } from '@/spotify/tokenStore';
@@ -115,14 +116,15 @@ export default function Triage() {
   const ambiances = useAmbiances().data ?? [];
 
   const [deviceId, setDeviceId] = useState<string | null | undefined>(undefined);
-  const [paused, setPaused] = useState(false);
+  // Pause propre à l'extrait en cours : un nouveau morceau (ou appareil) repart en lecture.
+  const [pausedKey, setPausedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showOther, setShowOther] = useState(false);
   const [pinnedLoaded, setPinnedLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    void prefs.get(LAST_DEVICE_KEY).then((id) => alive && setDeviceId(id));
+    void prefs.get(LAST_DEVICE_KEY).then((id) => alive && setDeviceId(id || null));
     void prefs.get(PINNED_KEY).then((raw) => {
       if (!alive) return;
       triage.setPinned(parsePinned(raw));
@@ -138,14 +140,27 @@ export default function Triage() {
     if (pinnedLoaded) void prefs.set(PINNED_KEY, JSON.stringify(pinned));
   }, [pinned, pinnedLoaded]);
 
-  const fail = useCallback((e: unknown) => setError(describeSpotifyError(e)), []);
+  // Oublie l'appareil retenu et rouvre le choix (appareil disparu, ou à la demande).
+  const forgetDevice = useCallback(() => {
+    setDeviceId(null);
+    void prefs.set(LAST_DEVICE_KEY, '');
+  }, []);
+
+  const fail = useCallback(
+    (e: unknown) => {
+      setError(describeSpotifyError(e));
+      if (e instanceof SpotifyError && e.kind === 'no_device') forgetDevice();
+    },
+    [forgetDevice],
+  );
 
   // Extrait : dès qu'un morceau devient courant, on le lance à 30 %.
   const uri = track?.uri;
   const duration = track?.durationMs ?? 0;
+  const playKey = `${deviceId}|${uri}`;
+  const paused = pausedKey === playKey;
   useEffect(() => {
     if (!uri || !deviceId) return;
-    setPaused(false);
     player
       .play({ deviceId, uris: [uri], positionMs: Math.floor(duration * EXCERPT_RATIO) })
       .then(() => setError(null))
@@ -189,7 +204,7 @@ export default function Triage() {
   const togglePause = () => {
     if (!deviceId) return;
     const op = paused ? player.resume(deviceId) : player.pause(deviceId);
-    setPaused(!paused);
+    setPausedKey(paused ? null : playKey);
     op.catch(fail);
   };
   const seekBack = () => {
@@ -225,7 +240,8 @@ export default function Triage() {
   if (deviceId === null) {
     return (
       <ScreenShell title="Trier">
-        <Text style={styles.muted}>Choisis l'appareil où écouter les extraits.</Text>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Text style={styles.muted}>Choisis l’appareil où écouter les extraits.</Text>
         <DevicePicker onSelect={setDeviceId} />
       </ScreenShell>
     );
@@ -262,6 +278,7 @@ export default function Triage() {
         <Button title="−30 s" onPress={seekBack} />
         <Button title="Passer" onPress={() => triage.skip()} />
         <Button title="Écarter" variant="danger" onPress={() => void discard()} />
+        <Button title="Changer d’appareil" onPress={forgetDevice} />
       </View>
       <View style={styles.actions}>
         {pinnedAmbiances.map((a) => (
