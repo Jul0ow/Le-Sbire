@@ -1,0 +1,131 @@
+import { useCallback } from 'react';
+import { Platform } from 'react-native';
+import {
+  exchangeCodeAsync,
+  ResponseType,
+  useAuthRequest,
+  type DiscoveryDocument,
+} from 'expo-auth-session';
+import { tokenStore, type SpotifyTokens } from './tokenStore';
+
+export type { SpotifyTokens };
+
+export const SPOTIFY_SCOPES = [
+  'user-read-playback-state',
+  'user-modify-playback-state',
+  'playlist-read-private',
+  'playlist-read-collaborative',
+];
+
+const discovery: DiscoveryDocument = {
+  authorizationEndpoint: 'https://accounts.spotify.com/authorize',
+  tokenEndpoint: 'https://accounts.spotify.com/api/token',
+};
+
+const REFRESH_MARGIN_MS = 60_000;
+
+export class SpotifyAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SpotifyAuthError';
+  }
+}
+
+function clientId(): string {
+  return process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? '';
+}
+
+/**
+ * Natif : `lesbire://callback`. Web : `${origin}/callback`.
+ * Attention : Spotify refuse `localhost`. En dev web, ouvrir l'app sur
+ * http://127.0.0.1:8081 (et enregistrer http://127.0.0.1:8081/callback dans le dashboard).
+ */
+export function redirectUri(): string {
+  if (Platform.OS === 'web') return `${window.location.origin}/callback`;
+  return 'lesbire://callback';
+}
+
+type TokenResponse = { access_token: string; refresh_token?: string; expires_in: number };
+
+let refreshing: Promise<string> | null = null;
+
+async function refresh(current: SpotifyTokens): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(discovery.tokenEndpoint!, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: current.refreshToken,
+        client_id: clientId(),
+      }).toString(),
+    });
+  } catch {
+    await tokenStore.clear();
+    throw new SpotifyAuthError('Rafraîchissement du jeton Spotify impossible (réseau).');
+  }
+  if (!res.ok) {
+    await tokenStore.clear();
+    throw new SpotifyAuthError('Session Spotify expirée, reconnexion nécessaire.');
+  }
+  const body = (await res.json()) as TokenResponse;
+  await tokenStore.set({
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token ?? current.refreshToken,
+    expiresAt: Date.now() + body.expires_in * 1000,
+  });
+  return body.access_token;
+}
+
+export async function getValidAccessToken(): Promise<string> {
+  const tokens = await tokenStore.get();
+  if (!tokens) throw new SpotifyAuthError('Non connecté à Spotify.');
+  if (tokens.expiresAt - Date.now() >= REFRESH_MARGIN_MS) return tokens.accessToken;
+  // un seul rafraîchissement à la fois (le refresh token peut être à usage unique)
+  refreshing ??= refresh(tokens).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+export function useSpotifyLogin(): { login(): Promise<void>; ready: boolean } {
+  const [request, , promptAsync] = useAuthRequest(
+    {
+      clientId: clientId(),
+      scopes: SPOTIFY_SCOPES,
+      redirectUri: redirectUri(),
+      responseType: ResponseType.Code,
+      usePKCE: true,
+    },
+    discovery,
+  );
+
+  const login = useCallback(async () => {
+    const result = await promptAsync();
+    if (result.type !== 'success') return;
+    if (!request?.codeVerifier) throw new SpotifyAuthError('Code verifier PKCE manquant.');
+    try {
+      const t = await exchangeCodeAsync(
+        {
+          clientId: clientId(),
+          code: result.params.code,
+          redirectUri: redirectUri(),
+          extraParams: { code_verifier: request.codeVerifier },
+        },
+        discovery,
+      );
+      if (!t.refreshToken) throw new SpotifyAuthError('Aucun refresh token reçu.');
+      await tokenStore.set({
+        accessToken: t.accessToken,
+        refreshToken: t.refreshToken,
+        expiresAt: Date.now() + (t.expiresIn ?? 3600) * 1000,
+      });
+    } catch (e) {
+      if (e instanceof SpotifyAuthError) throw e;
+      throw new SpotifyAuthError('Échec de la connexion Spotify.');
+    }
+  }, [promptAsync, request]);
+
+  return { login, ready: request !== null };
+}
