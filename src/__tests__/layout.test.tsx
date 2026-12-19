@@ -30,11 +30,10 @@ jest.mock('@/spotify/tokenStore', () => ({
   tokenStore: { get: (...a: unknown[]) => mockTokensGet(...a) },
 }));
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react-native';
 
 import { createMemoryRepo } from '@/data/memoryRepo';
-import { RepoProvider } from '@/data/queries';
+import { renderWithProviders } from '@/test-utils/renderWithProviders';
 import RootLayout from '../../app/_layout';
 import Index from '../../app/index';
 
@@ -93,14 +92,7 @@ describe('accueil', () => {
       );
       await repo.setActiveBoard(b.id);
     }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    await render(
-      <QueryClientProvider client={qc}>
-        <RepoProvider repo={repo}>
-          <Index />
-        </RepoProvider>
-      </QueryClientProvider>,
-    );
+    await renderWithProviders(<Index />, { repo });
   }
 
   it('Jouer disabled without active board', async () => {
