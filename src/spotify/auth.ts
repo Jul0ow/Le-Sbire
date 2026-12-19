@@ -24,10 +24,14 @@ const discovery: DiscoveryDocument = {
 
 const REFRESH_MARGIN_MS = 60_000;
 
+export type SpotifyAuthErrorReason = 'expired' | 'network';
+
 export class SpotifyAuthError extends Error {
-  constructor(message: string) {
+  readonly reason: SpotifyAuthErrorReason;
+  constructor(message: string, reason: SpotifyAuthErrorReason = 'expired') {
     super(message);
     this.name = 'SpotifyAuthError';
+    this.reason = reason;
   }
 }
 
@@ -62,12 +66,17 @@ async function refresh(current: SpotifyTokens): Promise<string> {
       }).toString(),
     });
   } catch {
+    // erreur transitoire : on garde les jetons
+    throw new SpotifyAuthError('Rafraîchissement du jeton Spotify impossible (réseau).', 'network');
+  }
+  if (res.status === 400 || res.status === 401) {
+    // invalid_grant : le refresh token n'est plus valable
     await tokenStore.clear();
-    throw new SpotifyAuthError('Rafraîchissement du jeton Spotify impossible (réseau).');
+    throw new SpotifyAuthError('Session Spotify expirée, reconnexion nécessaire.', 'expired');
   }
   if (!res.ok) {
-    await tokenStore.clear();
-    throw new SpotifyAuthError('Session Spotify expirée, reconnexion nécessaire.');
+    // 429, 5xx : transitoire, on garde les jetons
+    throw new SpotifyAuthError('Rafraîchissement du jeton Spotify indisponible.', 'network');
   }
   const body = (await res.json()) as TokenResponse;
   await tokenStore.set({

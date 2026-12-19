@@ -68,6 +68,29 @@ describe('getValidAccessToken', () => {
     expect((await tokenStore.get())?.refreshToken).toBe('R2');
   });
 
+  it('keeps tokens and throws network reason when fetch throws', async () => {
+    const t = { accessToken: 'A', refreshToken: 'R', expiresAt: NOW };
+    await tokenStore.set(t);
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    await expect(getValidAccessToken()).rejects.toMatchObject({ reason: 'network' });
+    await expect(tokenStore.get()).resolves.toEqual(t);
+  });
+
+  it('keeps tokens on 503', async () => {
+    const t = { accessToken: 'A', refreshToken: 'R', expiresAt: NOW };
+    await tokenStore.set(t);
+    fetchMock.mockResolvedValue(jsonResponse({}, false, 503));
+    await expect(getValidAccessToken()).rejects.toMatchObject({ reason: 'network' });
+    await expect(tokenStore.get()).resolves.toEqual(t);
+  });
+
+  it('clears store on 400 invalid_grant', async () => {
+    await tokenStore.set({ accessToken: 'A', refreshToken: 'R', expiresAt: NOW });
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'invalid_grant' }, false, 400));
+    await expect(getValidAccessToken()).rejects.toMatchObject({ reason: 'expired' });
+    await expect(tokenStore.get()).resolves.toBeNull();
+  });
+
   it('clears store and throws SpotifyAuthError when refresh fails', async () => {
     await tokenStore.set({ accessToken: 'A', refreshToken: 'R', expiresAt: NOW });
     fetchMock.mockResolvedValue(jsonResponse({ error: 'invalid_grant' }, false, 400));
