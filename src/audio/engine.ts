@@ -450,8 +450,10 @@ let defaultEngine: EngineStore | null = null;
  */
 export function getEngine(): EngineStore {
   if (defaultEngine) return defaultEngine;
+  /* eslint-disable @typescript-eslint/no-require-imports -- chargement paresseux voulu (voir ci-dessus) */
   const { supabase } = require('../data/supabase') as typeof import('../data/supabase');
   const { createSupabaseRepo } = require('../data/supabaseRepo') as typeof import('../data/supabaseRepo');
+  /* eslint-enable @typescript-eslint/no-require-imports */
   return (defaultEngine = createEngine({
     player: spotifyPlayer,
     repo: createSupabaseRepo(supabase),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useAmbiances, useBoards, useSaveTiles, useTiles } from '@/data/queries';
@@ -20,21 +20,21 @@ const defaultLabel = (a: Ambiance) => `${a.place} › ${a.nuance}`;
 export default function BoardEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const boardId = String(id);
+  const tilesQuery = useTiles(boardId);
+  if (!tilesQuery.isSuccess) return <ScreenShell title="Tableau" />;
+  // Les tuiles enregistrées initialisent l'édition une seule fois (un refetch ne l'écrase pas) ;
+  // changer de tableau remonte l'éditeur.
+  const initialRows = tilesQuery.data.map((t) => ({ ambianceId: t.ambianceId, label: t.label ?? '' }));
+  return <BoardForm key={boardId} boardId={boardId} initialRows={initialRows} />;
+}
+
+function BoardForm({ boardId, initialRows }: { boardId: string; initialRows: Row[] }) {
   const boards = useBoards().data ?? [];
   const ambiances = useAmbiances().data ?? [];
-  const tilesQuery = useTiles(boardId);
   const counts = useKeptCounts(ambiances);
   const saveTiles = useSaveTiles();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [rows, setRows] = useState<Row[]>(initialRows);
   const [message, setMessage] = useState<string | null>(null);
-
-  // Charge les tuiles enregistrées une seule fois, sans écraser l'édition en cours.
-  useEffect(() => {
-    if (loaded || !tilesQuery.isSuccess) return;
-    setRows(tilesQuery.data.map((t) => ({ ambianceId: t.ambianceId, label: t.label ?? '' })));
-    setLoaded(true);
-  }, [loaded, tilesQuery.isSuccess, tilesQuery.data]);
 
   const board = boards.find((b) => b.id === boardId);
   const byId = (aid: string) => ambiances.find((a) => a.id === aid);

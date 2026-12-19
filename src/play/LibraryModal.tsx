@@ -11,7 +11,8 @@ type Props = { onPlay(ambianceId: string): void; onClose(): void };
 // Bibliothèque de secours : ambiances groupées par lieu, grosses cibles, pas de recherche.
 export function LibraryModal({ onPlay, onClose }: Props) {
   const repo = useRepo();
-  const ambiances = useAmbiances().data ?? [];
+  const data = useAmbiances().data;
+  const ambiances = useMemo(() => data ?? [], [data]);
   // Mêmes clés de cache que les tuiles ; une ambiance vide (connue comme telle) est inerte.
   const entries = useQueries({
     queries: ambiances.map((a) => ({ queryKey: keys.entries(a.id), queryFn: () => repo.listEntries(a.id) })),

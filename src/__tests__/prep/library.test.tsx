@@ -6,7 +6,7 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/data/supabase', () => ({ supabase: {} }));
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { createMemoryRepo } from '@/data/memoryRepo';
 import { renderWithProviders } from '@/test-utils/renderWithProviders';

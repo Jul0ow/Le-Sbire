@@ -15,12 +15,11 @@ export function useAuthState(): { status: AuthStatus } {
   const [hasSession, setHasSession] = useState<boolean | null>(null);
   const [hasTokens, setHasTokens] = useState<boolean | null>(null);
 
-  const checkTokens = useCallback(async () => {
-    try {
-      setHasTokens((await tokenStore.get()) !== null);
-    } catch {
-      setHasTokens(false);
-    }
+  const checkTokens = useCallback(() => {
+    tokenStore.get().then(
+      (t) => setHasTokens(t !== null),
+      () => setHasTokens(false),
+    );
   }, []);
 
   useEffect(() => {

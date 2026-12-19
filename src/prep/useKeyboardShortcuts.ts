@@ -6,7 +6,10 @@ export type ShortcutHandler = (e: { key: string; preventDefault(): void }) => vo
 /** Raccourcis clavier (web seulement) ; ignorés quand le focus est dans un champ de saisie. */
 export function useKeyboardShortcuts(handler: ShortcutHandler) {
   const ref = useRef(handler);
-  ref.current = handler;
+  // Dernier gestionnaire, mis à jour après chaque rendu (jamais pendant).
+  useEffect(() => {
+    ref.current = handler;
+  });
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
