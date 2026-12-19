@@ -79,4 +79,27 @@ describe('fade', () => {
     expect(await fade(60, 0, deps, { signal: ctrl.signal })).toBe('aborted');
     expect(volumes).toEqual([]);
   });
+
+  it('from === to makes no call and does not wait', async () => {
+    const { volumes, sleeps, deps } = makeDeps();
+    expect(await fade(0, 0, deps)).toBe('done');
+    expect(await fade(40, 40, deps)).toBe('done');
+    expect(volumes).toEqual([]);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('abort during a sleep stops before setting volume', async () => {
+    const ctrl = new AbortController();
+    const volumes: number[] = [];
+    const deps = {
+      setVolume: async (p: number) => {
+        volumes.push(p);
+      },
+      sleep: async () => {
+        if (volumes.length === 2) ctrl.abort();
+      },
+    };
+    expect(await fade(60, 0, deps, { signal: ctrl.signal })).toBe('aborted');
+    expect(volumes).toEqual([54, 48]);
+  });
 });

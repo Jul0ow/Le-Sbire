@@ -16,6 +16,8 @@ export function describeSpotifyError(e: unknown): string {
         return 'Quota Spotify atteint, réessaie plus tard';
       case 'rate_limited':
         return 'Spotify est surchargé, réessaie dans un instant';
+      case 'unreadable':
+        return e.message;
       case 'volume_unsupported':
         return 'Cet appareil ne permet pas de régler le volume';
       case 'forbidden':

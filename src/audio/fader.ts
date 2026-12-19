@@ -14,7 +14,8 @@ export type FadeOptions = {
 /**
  * Fondu linéaire par paliers. Avant chaque palier on attend `durationMs / steps`
  * (donc `steps` pauses, durée totale ≈ durationMs), puis on applique le volume.
- * Le signal est vérifié avant et après chaque pause.
+ * Le signal est vérifié avant et après chaque pause. Sans écart (`from === to`),
+ * rien à faire : ni appel, ni attente.
  */
 export async function fade(
   from: number,
@@ -23,6 +24,8 @@ export async function fade(
   opts: FadeOptions = {},
 ): Promise<'done' | 'aborted' | 'unsupported'> {
   const { durationMs = 2500, steps = 10, signal } = opts;
+  if (signal?.aborted) return 'aborted';
+  if (from === to) return 'done';
   const interval = durationMs / steps;
   for (let i = 1; i <= steps; i++) {
     if (signal?.aborted) return 'aborted';

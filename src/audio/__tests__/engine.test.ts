@@ -305,3 +305,215 @@ describe('engine (règles complémentaires)', () => {
     expect(t.engine.getState().error).toBeNull();
   });
 });
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('engine (fondus courts)', () => {
+  it('no fade-out (and no wait) when the device is already at 0', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    t.setState(playing(0));
+    await t.engine.getState().playAmbiance(t.a.id);
+    expect(t.fade.mock.calls.map(([from, to]) => `${from}->${to}`)).toEqual(['0->50']);
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('next makes no fade-out from 0', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(0);
+    await t.engine.getState().playAmbiance(t.a.id);
+    t.fade.mockClear();
+    await t.engine.getState().next();
+    expect(t.fade.mock.calls.filter(([, to]) => to === 0)).toEqual([]);
+  });
+
+  it('a master change during the fade-in is kept (M1)', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(50);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    t.fade.mockImplementationOnce(async (_from, to, deps) => {
+      await deps.setVolume(25);
+      await gate;
+      await deps.setVolume(to);
+      return 'done';
+    });
+    const p = t.engine.getState().playAmbiance(t.a.id);
+    await tick();
+    await t.engine.getState().setMaster(70);
+    release();
+    await p;
+    expect(t.engine.getState().lastSetVolume).toBe(70);
+    expect(t.log[t.log.length - 1]).toBe('vol:70');
+  });
+
+  it('refetches the ambiance volume offset on each play (M2)', async () => {
+    const t = await setup({ offsetB: -10 });
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(50);
+    await t.engine.getState().playAmbiance(t.b.id);
+    expect(t.engine.getState().lastSetVolume).toBe(40);
+    await t.repo.saveAmbiance({ ...t.b, volumeOffset: 0 });
+    await t.engine.getState().playAmbiance(t.b.id);
+    expect(t.engine.getState().lastSetVolume).toBe(50);
+  });
+});
+
+describe('engine (enchaînement de la même ambiance)', () => {
+  async function started() {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(50);
+    await t.engine.getState().playAmbiance(t.a.id);
+    const first = t.player.play.mock.calls[0][0].uris;
+    t.log.length = 0;
+    t.fade.mockClear();
+    t.player.setVolume.mockClear();
+    return { ...t, first, last: first[first.length - 1] };
+  }
+  const atEnd = (uri: string, remainingMs: number, isPlaying = true): PlaybackState => ({
+    deviceId: 'dev1',
+    volumePercent: 50,
+    isPlaying,
+    trackUri: uri,
+    progressMs: 200000 - remainingMs,
+    durationMs: 200000,
+  });
+
+  it('plays a fresh list when the last track has < 20 s left, without fade-out', async () => {
+    const t = await started();
+    t.setState(atEnd(t.last, 15000));
+    await t.engine.getState().sync();
+
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    const call = t.player.play.mock.calls[1][0];
+    expect(call.deviceId).toBe('dev1');
+    expect([...call.uris].sort()).toEqual([...t.first].sort());
+    // Récents en fin de liste : le morceau qui se termine ne repart pas en tête.
+    expect(call.uris[0]).not.toBe(t.last);
+    expect(call.uris.slice(-2)).toEqual([t.first[0], t.last]);
+    expect(t.fade).not.toHaveBeenCalled();
+    // Volume déjà au volume effectif : aucun palier.
+    expect(t.player.setVolume).not.toHaveBeenCalled();
+    const s = t.engine.getState();
+    expect(s.currentAmbianceId).toBe(t.a.id);
+    expect(s.currentTrackUri).toBe(call.uris[0]);
+    expect(s.isPlaying).toBe(true);
+    expect(s.error).toBeNull();
+  });
+
+  it('does not continue while the last track has more than 20 s left', async () => {
+    const t = await started();
+    t.setState(atEnd(t.last, 60000));
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not continue before the last track of the list', async () => {
+    const t = await started();
+    t.setState(atEnd(t.first[1], 5000));
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues when playback stopped by itself (state null)', async () => {
+    const t = await started();
+    t.setState(null);
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    expect(t.engine.getState().isPlaying).toBe(true);
+  });
+
+  it('continues when playback stopped at the end of a track', async () => {
+    const t = await started();
+    t.setState({ ...atEnd(t.last, 0, false), progressMs: 0 });
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('continues at the current effective volume', async () => {
+    const t = await started();
+    t.player.setVolume.mockClear();
+    // Volume laissé bas (ex. fondu interrompu) : la nouvelle liste repart au volume effectif.
+    await t.engine.setState({ lastSetVolume: 20 });
+    t.setState(null);
+    await t.engine.getState().sync();
+    expect(t.player.setVolume).toHaveBeenCalledWith('dev1', 50);
+    expect(t.fade).not.toHaveBeenCalled();
+  });
+
+  it('a user pause does NOT trigger continuation', async () => {
+    const t = await started();
+    await t.engine.getState().togglePause();
+    t.setState({ ...atEnd(t.last, 0, false), progressMs: 0 });
+    await t.engine.getState().sync();
+    t.setState(null);
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+    expect(t.engine.getState().isPlaying).toBe(false);
+  });
+
+  it('an external pause mid-track does not trigger continuation', async () => {
+    const t = await started();
+    t.setState({ ...atEnd(t.first[1], 100000), isPlaying: false });
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('⏭ on the last track plays a fresh list instead of doing nothing', async () => {
+    const t = await started();
+    t.setState(atEnd(t.last, 100000));
+    await t.engine.getState().sync();
+    expect(t.engine.getState().currentTrackUri).toBe(t.last);
+
+    await t.engine.getState().next();
+    expect(t.player.next).not.toHaveBeenCalled();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    const uris = t.player.play.mock.calls[1][0].uris;
+    expect(uris[0]).not.toBe(t.last);
+    expect(t.engine.getState().currentTrackUri).toBe(uris[0]);
+    const entries = await t.repo.listEntries(t.a.id);
+    expect(entries.find((e) => e.trackUri === t.last)?.skipCount).toBe(1);
+  });
+
+  it('⏭ after the predicted end of the list (unknown current track) still plays', async () => {
+    const t = await started();
+    await t.engine.setState({ currentTrackUri: null });
+    await t.engine.getState().next();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('a superseded continuation sends nothing to the player', async () => {
+    const t = await started();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const realList = t.repo.listEntries.bind(t.repo);
+    t.repo.listEntries = jest.fn(async (id: string) => {
+      if (id === t.a.id) await gate;
+      return realList(id);
+    });
+    t.setState(null);
+    const s = t.engine.getState().sync();
+    await tick();
+    await t.engine.getState().playAmbiance(t.b.id);
+    release();
+    await s;
+
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    expect(t.player.play.mock.calls[1][0].uris[0]).toContain(t.b.id);
+    expect(t.engine.getState().currentAmbianceId).toBe(t.b.id);
+  });
+
+  it('a failed continuation is not retried by every sync', async () => {
+    const t = await started();
+    t.player.play.mockRejectedValue(new SpotifyError('Device not found', 404, 'no_device'));
+    t.setState(null);
+    await t.engine.getState().sync();
+    expect(t.engine.getState().error).toBe('Aucun appareil Spotify actif');
+    await t.engine.getState().sync();
+    expect(t.player.play).toHaveBeenCalledTimes(2);
+    expect(t.engine.getState().error).toBe('Aucun appareil Spotify actif');
+  });
+});

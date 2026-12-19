@@ -108,7 +108,7 @@ export const catalog = {
         .map((t) => toTrack(t, c.imageUrl));
     } catch (e) {
       if (e instanceof SpotifyError && e.status === 404) {
-        throw new SpotifyError('Playlist non lisible (playlist éditoriale Spotify ?)', 404, 'other');
+        throw new SpotifyError('Playlist non lisible (playlist éditoriale Spotify ?)', 404, 'unreadable');
       }
       throw e;
     }

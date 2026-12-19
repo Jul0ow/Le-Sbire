@@ -15,6 +15,7 @@ jest.mock('../auth', () => {
 
 import { catalog, CollectionSummary } from '../catalog';
 import { SpotifyError } from '../client';
+import { describeSpotifyError } from '../errors';
 
 const fetchMock = jest.fn();
 
@@ -115,7 +116,8 @@ describe('catalog', () => {
     fetchMock.mockResolvedValueOnce(res(404, { error: { message: 'Not found' } }));
     const err = await catalog.collectionTracks(pl).catch((e) => e);
     expect(err).toBeInstanceOf(SpotifyError);
-    expect(err.kind).toBe('other');
+    expect(err.kind).toBe('unreadable');
     expect(err.message).toBe('Playlist non lisible (playlist éditoriale Spotify ?)');
+    expect(describeSpotifyError(err)).toBe('Playlist non lisible (playlist éditoriale Spotify ?)');
   });
 });

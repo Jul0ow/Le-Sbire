@@ -53,6 +53,14 @@ const EXTERNAL_VOLUME_TOLERANCE = 2;
  * centaines de ms, ce qui ferait baisser `master` à tort.
  */
 export const ADOPT_SETTLE_MS = 3000;
+/**
+ * Enchaînement : quand le dernier morceau de la liste envoyée à Spotify a moins
+ * de 20 s restantes, le moteur relance une liste fraîche de la même ambiance
+ * (sync toutes les 5 s, donc au moins 3 occasions avant la fin).
+ */
+export const CONTINUE_BEFORE_END_MS = 20000;
+/** Lecture arrêtée « en fin de morceau » : progression à 0 ou à moins d'1 s de la fin. */
+const STOPPED_AT_END_MS = 1000;
 
 const NO_DEVICE = 'Aucun appareil Spotify actif';
 const EMPTY_AMBIANCE = 'Ambiance vide';
@@ -80,8 +88,11 @@ export function createEngine(deps: EngineDeps): EngineStore {
   let activeToken: number | null = null;
   let lastFailed: (() => Promise<void>) | null = null;
   let errorFromSync = false;
-  let ambiances: Map<string, number> | null = null;
   let currentOffset = 0;
+  /** Pause demandée par l'utilisateur : l'arrêt n'est pas une fin de liste à enchaîner. */
+  let userPaused = false;
+  /** Un enchaînement automatique a échoué : sync ne le retente pas (Réessayer le fait). */
+  let continuationBlocked = false;
   let lastSetAt: number | null = null;
   let currentUris: string[] = [];
   const recentUris = new Map<string, string[]>();
@@ -93,12 +104,16 @@ export function createEngine(deps: EngineDeps): EngineStore {
       recentUris.set(ambianceId, list.slice(-RECENT_MAX));
     }
 
+    /** Relu à chaque lancement : un réglage modifié sur le PC en cours de séance s'applique. */
     async function offsetOf(ambianceId: string): Promise<number> {
-      if (!ambiances?.has(ambianceId)) {
-        const list = await repo.listAmbiances();
-        ambiances = new Map(list.map((a) => [a.id, a.volumeOffset]));
-      }
-      return ambiances.get(ambianceId) ?? 0;
+      const list = await repo.listAmbiances();
+      return list.find((a) => a.id === ambianceId)?.volumeOffset ?? 0;
+    }
+
+    /** Liste fraîche pondérée (récents en fin) et décalage de volume de l'ambiance. */
+    async function freshList(ambianceId: string): Promise<[string[], number]> {
+      const [entries, offset] = await Promise.all([repo.listEntries(ambianceId), offsetOf(ambianceId)]);
+      return [orderTracks(entries, recentUris.get(ambianceId) ?? [], rng), offset];
     }
 
     function requireDevice(): string {
@@ -128,6 +143,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
     }
 
     async function doFade(deviceId: string, from: number, to: number, signal: AbortSignal) {
+      if (from === to) return 'done';
       const result = await deps.fade(
         from,
         to,
@@ -138,13 +154,26 @@ export function createEngine(deps: EngineDeps): EngineStore {
       return result;
     }
 
+    /**
+     * Après un fondu entrant : le volume général a pu changer pendant le fondu
+     * (−/+), dont le dernier palier visait l'ancienne cible. On rattrape.
+     */
+    async function reachTarget(deviceId: string, offset: number) {
+      const target = effectiveVolume(get().master, offset);
+      if (get().volumeSupported && get().lastSetVolume !== target) await trySetVolume(deviceId, target);
+    }
+
     function toMessage(e: unknown): string {
       return e instanceof EngineError ? e.message : describeSpotifyError(e);
     }
 
-    /** Lance une action utilisateur : annule la précédente, efface l'erreur, capture l'échec. */
-    async function run(retryWith: () => Promise<void>, body: (ctx: Ctx) => Promise<void>) {
+    /**
+     * Lance une action (utilisateur, ou enchaînement automatique si `auto`) : annule
+     * la précédente, efface l'erreur, capture l'échec.
+     */
+    async function run(retryWith: () => Promise<void>, body: (ctx: Ctx) => Promise<void>, auto = false) {
       const t = ++token;
+      if (!auto) continuationBlocked = false;
       controller?.abort();
       const ctl = new AbortController();
       controller = ctl;
@@ -157,6 +186,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
         await body({ signal: ctl.signal, stale });
       } catch (e) {
         if (!stale()) {
+          if (auto) continuationBlocked = true;
           lastFailed = retryWith;
           set({ error: toMessage(e) });
         }
@@ -170,9 +200,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
         () => playAmbiance(id),
         async ({ signal, stale }) => {
           const deviceId = requireDevice();
-          const [entries, offset] = await Promise.all([repo.listEntries(id), offsetOf(id)]);
+          const [uris, offset] = await freshList(id);
           if (stale()) return;
-          const uris = orderTracks(entries, recentUris.get(id) ?? [], rng);
           if (uris.length === 0) throw new EngineError(EMPTY_AMBIANCE);
 
           const playback = await player.getState();
@@ -191,8 +220,9 @@ export function createEngine(deps: EngineDeps): EngineStore {
           }
 
           let silent = false;
-          if (playback?.isPlaying && get().volumeSupported) {
-            const from = external ?? get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
+          const from = external ?? get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
+          // Déjà à 0 (ex. tap correctif juste après un autre) : pas de fondu, donc pas de silence ajouté.
+          if (playback?.isPlaying && get().volumeSupported && from > 0) {
             silent = (await doFade(deviceId, from, 0, signal)) === 'done';
             if (stale()) return;
           }
@@ -203,46 +233,96 @@ export function createEngine(deps: EngineDeps): EngineStore {
 
           await player.play({ deviceId, uris });
           if (stale()) return;
-          currentOffset = offset;
-          currentUris = uris;
-          pushRecent(id, uris[0]);
-          set({ currentAmbianceId: id, currentTrackUri: uris[0], isPlaying: true });
+          started(id, uris, offset);
 
           if (get().volumeSupported) {
-            await doFade(deviceId, 0, effectiveVolume(get().master, offset), signal);
+            const r = await doFade(deviceId, 0, effectiveVolume(get().master, offset), signal);
+            if (r === 'done' && !stale()) await reachTarget(deviceId, offset);
           }
         },
       );
 
+    /** Une liste vient d'être envoyée à Spotify pour `ambianceId`. */
+    function started(ambianceId: string, uris: string[], offset: number) {
+      currentOffset = offset;
+      currentUris = uris;
+      userPaused = false;
+      pushRecent(ambianceId, uris[0]);
+      set({ currentAmbianceId: ambianceId, currentTrackUri: uris[0], isPlaying: true });
+    }
+
+    /**
+     * Enchaînement automatique : liste fraîche de la même ambiance sur le même
+     * appareil, sans fondu sortant, au volume effectif courant. Une action
+     * utilisateur ultérieure la remplace (jeton).
+     */
+    const continueAmbiance = (id: string): Promise<void> =>
+      run(
+        () => continueAmbiance(id),
+        async ({ stale }) => {
+          const deviceId = requireDevice();
+          const [uris, offset] = await freshList(id);
+          if (stale()) return;
+          if (uris.length === 0) throw new EngineError(EMPTY_AMBIANCE);
+          await player.play({ deviceId, uris });
+          if (stale()) return;
+          started(id, uris, offset);
+          continuationBlocked = false;
+          await reachTarget(deviceId, offset);
+        },
+        true,
+      );
+
     const next = async (): Promise<void> => {
-      if (!get().currentAmbianceId || !get().currentTrackUri) return;
+      if (!get().currentAmbianceId) return;
       return run(next, async ({ signal, stale }) => {
         const deviceId = requireDevice();
         const ambianceId = get().currentAmbianceId;
         const uri = get().currentTrackUri;
-        if (!ambianceId || !uri) return;
+        if (!ambianceId) return;
 
         // Apprentissage par skip : un échec ne doit jamais bloquer la musique.
-        Promise.resolve()
-          .then(() => repo.recordSkip(ambianceId, uri))
-          .catch(() => {});
+        if (uri) {
+          Promise.resolve()
+            .then(() => repo.recordSkip(ambianceId, uri))
+            .catch(() => {});
+        }
 
-        const target = effectiveVolume(get().master, currentOffset);
-        if (get().volumeSupported) {
-          await doFade(deviceId, get().lastSetVolume ?? target, 0, signal);
+        // Dernier morceau de la liste (ou morceau inconnu) : Spotify n'a pas de suivant,
+        // on relance une liste fraîche de la même ambiance.
+        const idx = uri ? currentUris.indexOf(uri) : -1;
+        const atEnd = idx < 0 || idx === currentUris.length - 1;
+        let fresh: [string[], number] | null = null;
+        if (atEnd) {
+          fresh = await freshList(ambianceId);
+          if (stale()) return;
+          if (fresh[0].length === 0) throw new EngineError(EMPTY_AMBIANCE);
+        }
+
+        const from = get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
+        if (get().volumeSupported && from > 0) {
+          await doFade(deviceId, from, 0, signal);
           if (stale()) return;
         }
 
-        await player.next(deviceId);
-        if (stale()) return;
-        // Prédiction ; sync() corrige avec l'état réel.
-        const idx = currentUris.indexOf(uri);
-        const nextUri = idx >= 0 ? (currentUris[idx + 1] ?? null) : null;
-        if (nextUri) pushRecent(ambianceId, nextUri);
-        set({ currentTrackUri: nextUri, isPlaying: true });
+        if (fresh) {
+          const [uris, offset] = fresh;
+          await player.play({ deviceId, uris });
+          if (stale()) return;
+          started(ambianceId, uris, offset);
+        } else {
+          await player.next(deviceId);
+          if (stale()) return;
+          // Prédiction ; sync() corrige avec l'état réel.
+          const nextUri = currentUris[idx + 1];
+          pushRecent(ambianceId, nextUri);
+          userPaused = false;
+          set({ currentTrackUri: nextUri, isPlaying: true });
+        }
 
         if (get().volumeSupported) {
-          await doFade(deviceId, 0, target, signal);
+          const r = await doFade(deviceId, 0, effectiveVolume(get().master, currentOffset), signal);
+          if (r === 'done' && !stale()) await reachTarget(deviceId, currentOffset);
         }
       });
     };
@@ -253,11 +333,13 @@ export function createEngine(deps: EngineDeps): EngineStore {
         if (get().isPlaying) {
           await player.pause(deviceId);
           if (stale()) return;
+          userPaused = true;
           set({ isPlaying: false });
           return;
         }
         await player.resume(deviceId);
         if (stale()) return;
+        userPaused = false;
         set({ isPlaying: true });
         // Une pause pendant un fondu a pu laisser un volume intermédiaire.
         const target = effectiveVolume(get().master, currentOffset);
@@ -299,16 +381,32 @@ export function createEngine(deps: EngineDeps): EngineStore {
         errorFromSync = false;
         set({ error: null });
       }
+      const { currentAmbianceId, currentTrackUri } = get();
+      const canContinue = !!currentAmbianceId && !userPaused && !continuationBlocked;
       if (!playback) {
         set({ isPlaying: false });
+        // Lecture arrêtée d'elle-même (fin de liste) : on enchaîne.
+        if (canContinue) await continueAmbiance(currentAmbianceId);
         return;
       }
-      const { currentAmbianceId, currentTrackUri } = get();
       const uri = playback.trackUri;
       if (uri && uri !== currentTrackUri && currentAmbianceId && currentUris.includes(uri)) {
         pushRecent(currentAmbianceId, uri);
       }
       set({ currentTrackUri: uri, isPlaying: playback.isPlaying });
+      if (!canContinue || currentUris.length === 0) return;
+
+      const remaining = playback.durationMs - playback.progressMs;
+      const lastPlaying =
+        playback.isPlaying &&
+        uri === currentUris[currentUris.length - 1] &&
+        playback.durationMs > 0 &&
+        remaining < CONTINUE_BEFORE_END_MS;
+      const stoppedAtEnd =
+        !playback.isPlaying &&
+        (uri === null || currentUris.includes(uri)) &&
+        (playback.progressMs === 0 || remaining <= STOPPED_AT_END_MS);
+      if (lastPlaying || stoppedAtEnd) await continueAmbiance(currentAmbianceId);
     };
 
     const retry = async (): Promise<void> => {

@@ -19,6 +19,11 @@ describe('describeSpotifyError', () => {
     expect(d(new SpotifyError('x', 403, 'forbidden'))).toMatch(/^Accès refusé par Spotify/);
   });
 
+  it('unreadable: le message du catalogue est montré tel quel', () => {
+    const msg = 'Playlist non lisible (playlist éditoriale Spotify ?)';
+    expect(d(new SpotifyError(msg, 404, 'unreadable'))).toBe(msg);
+  });
+
   it('auth expirée, auth réseau et inconnu', () => {
     expect(d(new SpotifyAuthError('x', 'expired'))).toBe('Session Spotify expirée, reconnecte-toi');
     expect(d(new SpotifyAuthError('x', 'network'))).toBe('Erreur Spotify');

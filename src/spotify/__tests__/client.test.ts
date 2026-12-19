@@ -127,4 +127,20 @@ describe('spotifyFetch', () => {
     (getValidAccessToken as jest.Mock).mockRejectedValueOnce(new SpotifyAuthError('x', 'expired'));
     await expect(spotifyFetch('/me/player')).rejects.toBeInstanceOf(SpotifyAuthError);
   });
+
+  it('404 "Device not found" without reason on /me/player* maps to no_device', async () => {
+    fetchMock.mockResolvedValue(res(404, { error: { status: 404, message: 'Device not found' } }));
+    const e = (await spotifyFetch('/me/player/play?device_id=gone', { method: 'PUT' }).catch((x: unknown) => x)) as SpotifyError;
+    expect(e).toBeInstanceOf(SpotifyError);
+    expect(e.kind).toBe('no_device');
+    expect(e.message).toBe('Device not found');
+    fetchMock.mockResolvedValue(res(404, {}));
+    expect(await kindOf(spotifyFetch('/me/player/volume?volume_percent=5&device_id=gone', { method: 'PUT' }))).toBe('no_device');
+  });
+
+  it('404 outside /me/player stays other', async () => {
+    fetchMock.mockResolvedValue(res(404, { error: { status: 404, message: 'Not found' } }));
+    expect(await kindOf(spotifyFetch('/playlists/x/items'))).toBe('other');
+  });
 });
+

@@ -10,6 +10,8 @@ export type SpotifyErrorKind =
   | 'quota'
   | 'rate_limited'
   | 'network'
+  /** Ressource illisible ; `message` est déjà destiné à l'UI. */
+  | 'unreadable'
   | 'other';
 
 export class SpotifyError extends Error {
@@ -55,7 +57,11 @@ async function readError(res: Response): Promise<{ message?: string; reason?: st
 
 function toError(status: number, path: string, err: { message?: string; reason?: string }): SpotifyError {
   const msg = err.message ?? `Erreur Spotify ${status}`;
-  if (status === 404 && err.reason === 'NO_ACTIVE_DEVICE') return new SpotifyError(msg, status, 'no_device', err.reason);
+  // Sur /me/player*, un 404 signifie qu'aucun appareil ne répond : NO_ACTIVE_DEVICE, ou
+  // « Device not found » (sans reason) quand l'appareil visé par device_id a disparu.
+  if (status === 404 && (err.reason === 'NO_ACTIVE_DEVICE' || path.startsWith('/me/player'))) {
+    return new SpotifyError(msg, status, 'no_device', err.reason);
+  }
   if (status === 403) {
     const kind = path.startsWith('/me/player/volume') ? 'volume_unsupported' : 'forbidden';
     return new SpotifyError(msg, status, kind, err.reason);
