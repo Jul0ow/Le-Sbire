@@ -12,7 +12,7 @@ export default function Index() {
     <ScreenShell title="Le Sbire">
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.push('/prep/library' as never)}
+        onPress={() => router.push('/prep/library')}
         style={[styles.button, styles.prep]}
       >
         <Text style={styles.label}>Préparer</Text>
@@ -21,7 +21,7 @@ export default function Index() {
         accessibilityRole="button"
         accessibilityState={{ disabled: !canPlay }}
         disabled={!canPlay}
-        onPress={() => router.push('/play' as never)}
+        onPress={() => router.push('/play')}
         style={[styles.button, styles.play, !canPlay && styles.disabled]}
       >
         <Text style={styles.label}>Jouer</Text>
