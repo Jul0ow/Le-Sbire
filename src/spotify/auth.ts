@@ -98,6 +98,17 @@ export async function getValidAccessToken(): Promise<string> {
   return refreshing;
 }
 
+/** Force un rafraîchissement (ex. après un 401), en partageant le vol unique en cours. */
+export async function forceRefreshAccessToken(): Promise<string> {
+  if (refreshing) return refreshing;
+  const tokens = await tokenStore.get();
+  if (!tokens) throw new SpotifyAuthError('Non connecté à Spotify.');
+  refreshing ??= refresh(tokens).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
 export function useSpotifyLogin(): { login(): Promise<void>; ready: boolean } {
   const [request, , promptAsync] = useAuthRequest(
     {
