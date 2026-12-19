@@ -45,7 +45,10 @@ function clientId(): string {
  * http://127.0.0.1:8081 (et enregistrer http://127.0.0.1:8081/callback dans le dashboard).
  */
 export function redirectUri(): string {
-  if (Platform.OS === 'web') return `${window.location.origin}/callback`;
+  if (Platform.OS === 'web') {
+    // Rendu statique (serveur) : pas de window.
+    return typeof window !== 'undefined' ? `${window.location.origin}/callback` : '';
+  }
   return 'lesbire://callback';
 }
 
