@@ -9,6 +9,7 @@ jest.mock('@/spotify/tokenStore', () => ({
   prefs: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined) },
 }));
 
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createStore } from 'zustand/vanilla';
 import { EngineProvider, type EngineState, type EngineStore } from '@/audio/engine';
@@ -120,4 +121,38 @@ test('device sheet shown when no device selected', async () => {
   await fireEvent.press(screen.getByLabelText('Commencer'));
   await waitFor(() => expect(actions.selectDevice).toHaveBeenCalledWith('dev1'));
   expect(actions.setMaster).toHaveBeenCalledWith(50);
+});
+
+test('play screen does not scroll: tiles share the space above the bar', async () => {
+  await setup();
+  await screen.findByLabelText('Forêt › N4');
+  // Aucun conteneur défilant (RCTScrollView) dans l'arbre rendu.
+  expect(JSON.stringify(screen.toJSON())).not.toContain('RCTScrollView');
+  // La grille se partage la hauteur : lignes en flex.
+  const tile = screen.getByLabelText('Forêt › N0');
+  expect(StyleSheet.flatten(tile.props.style).minHeight).toBe(0);
+});
+
+test('device sheet reopened with a device selected is dismissable and names the device', async () => {
+  const { actions } = await setup({ error: 'Aucun appareil Spotify actif' });
+  await fireEvent.press(await screen.findByLabelText('Choisir un appareil'));
+  expect(await screen.findByText('Appareil choisi : Salon')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await waitFor(() => expect(screen.queryByLabelText('Commencer')).toBeNull());
+  expect(actions.selectDevice).not.toHaveBeenCalled();
+});
+
+test('first device sheet (no device yet) cannot be dismissed', async () => {
+  await setup({ deviceId: null });
+  expect(await screen.findByLabelText('Commencer')).toBeTruthy();
+  expect(screen.queryByLabelText('Fermer')).toBeNull();
+});
+
+test('fallback library: empty ambiance is greyed and inert', async () => {
+  const { actions } = await setup({}, true);
+  await fireEvent.press(await screen.findByLabelText('Toute la bibliothèque'));
+  const item = await screen.findByLabelText('Jouer Forêt › N0');
+  await waitFor(() => expect(screen.getByLabelText('Jouer Forêt › N0').props.accessibilityState.disabled).toBe(true));
+  await fireEvent.press(item);
+  expect(actions.playAmbiance).not.toHaveBeenCalled();
 });

@@ -3,6 +3,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useQueries } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEngine } from '@/audio/engine';
 import { keys, useActiveBoard, useAmbiances, useEntries, useRepo } from '@/data/queries';
 import { LibraryModal } from '@/play/LibraryModal';
@@ -16,6 +17,8 @@ import { SpotifyAttribution } from '@/ui/SpotifyAttribution';
 import { TileGrid } from '@/ui/TileGrid';
 import { colors, spacing } from '@/ui/theme';
 
+// Lecture de l'état Spotify ; 5 s laisse plusieurs occasions d'enchaîner avant la fin
+// de liste (fenêtre de CONTINUE_BEFORE_END_MS = 20 s dans le moteur).
 const SYNC_MS = 5000;
 
 function NowPlaying({ ambianceId, uri }: { ambianceId: string; uri: string | null }) {
@@ -52,12 +55,13 @@ export default function Play() {
   const [choosing, setChoosing] = useState(false);
   const [library, setLibrary] = useState(false);
 
+  const { sync } = e;
   useEffect(() => {
     const id = setInterval(() => {
-      if (AppState.currentState === 'active') void e.sync();
+      if (AppState.currentState === 'active') void sync();
     }, SYNC_MS);
     return () => clearInterval(id);
-  }, [e.sync]);
+  }, [sync]);
 
   const tiles = board.data?.tiles ?? [];
   const counts = useQueries({
@@ -101,11 +105,12 @@ export default function Play() {
   };
 
   return (
-    <View style={styles.root}>
-      <ScreenShell>
-        <TileGrid tiles={gridTiles} />
-      </ScreenShell>
-      <View style={styles.bar}>
+    // Pas de défilement : la grille prend toute la hauteur au-dessus de la barre.
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+      <View style={styles.grid}>
+        <TileGrid tiles={gridTiles} fill />
+      </View>
+      <SafeAreaView style={styles.bar} edges={['bottom']}>
         <ErrorLine message={e.error} onRetry={() => void e.retry()} onChooseDevice={() => setChoosing(true)} />
         {e.current ? (
           <NowPlaying ambianceId={e.current} uri={e.uri} />
@@ -113,15 +118,22 @@ export default function Play() {
           <Text style={styles.muted}>Touche une tuile pour lancer la musique</Text>
         )}
         <View style={styles.row}>
-          <Button title="⏯" label={e.playing ? 'Pause' : 'Lecture'} onPress={() => void e.togglePause()} />
-          <Button title="⏭" label="Morceau suivant" onPress={() => void e.next()} />
-          <Button title="−" label="Volume moins" onPress={() => changeMaster(-MASTER_STEP)} />
+          <Button
+            title="⏯"
+            label={e.playing ? 'Pause' : 'Lecture'}
+            style={styles.control}
+            onPress={() => void e.togglePause()}
+          />
+          <Button title="⏭" label="Morceau suivant" style={styles.control} onPress={() => void e.next()} />
+          <Button title="−" label="Volume moins" style={styles.control} onPress={() => changeMaster(-MASTER_STEP)} />
           <Text style={styles.volume}>{e.master}</Text>
-          <Button title="+" label="Volume plus" onPress={() => changeMaster(MASTER_STEP)} />
+          <Button title="+" label="Volume plus" style={styles.control} onPress={() => changeMaster(MASTER_STEP)} />
         </View>
-        <Button title="Toute la bibliothèque" onPress={() => setLibrary(true)} />
-        <SpotifyAttribution />
-      </View>
+        <View style={styles.row}>
+          <Button title="Toute la bibliothèque" style={styles.flex} onPress={() => setLibrary(true)} />
+          <SpotifyAttribution />
+        </View>
+      </SafeAreaView>
       {library ? (
         <LibraryModal
           onClose={() => setLibrary(false)}
@@ -133,6 +145,8 @@ export default function Play() {
       ) : null}
       {!e.deviceId || choosing ? (
         <StartSheet
+          initialDeviceId={e.deviceId}
+          onCancel={e.deviceId ? () => setChoosing(false) : undefined}
           onStart={(id, master) => {
             e.selectDevice(id);
             void e.setMaster(master);
@@ -140,15 +154,18 @@ export default function Play() {
           }}
         />
       ) : null}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  bar: { padding: spacing.md, gap: spacing.sm, backgroundColor: colors.surface },
+  grid: { flex: 1, padding: spacing.md },
+  bar: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.sm, backgroundColor: colors.surface },
+  control: { flex: 1, minHeight: 56 },
+  flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   track: { color: colors.text, fontSize: 16, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: 16 },
-  volume: { color: colors.text, minWidth: 32, textAlign: 'center', fontWeight: '600' },
+  volume: { color: colors.text, minWidth: 32, textAlign: 'center', fontWeight: '600', fontSize: 16 },
 });

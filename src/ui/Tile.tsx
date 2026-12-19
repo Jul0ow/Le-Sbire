@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, spacing } from './theme';
 
@@ -10,11 +10,13 @@ export type TileProps = {
   active?: boolean;
   empty?: boolean;
   onPress?: () => void;
+  /** Hauteur dictée par la grille (écran de jeu) : pas de hauteur minimale, contenu resserré. */
+  compact?: boolean;
 };
 
 // Grosse tuile d'ambiance (aperçu de tableau et écran de jeu). Purement visuelle.
-export function Tile({ color, icon, label, active, empty, onPress }: TileProps) {
-  const pulse = useRef(new Animated.Value(1)).current;
+export function Tile({ color, icon, label, active, empty, onPress, compact }: TileProps) {
+  const pulse = useAnimatedValue(1);
   useEffect(() => {
     // Pas d'animation sous Jest : une boucle infinie y laisserait des minuteurs.
     if (!active || process.env.NODE_ENV === 'test') return;
@@ -49,6 +51,7 @@ export function Tile({ color, icon, label, active, empty, onPress }: TileProps) 
         onPress={empty ? undefined : onPress}
         style={[
           styles.tile,
+          compact && styles.compact,
           { backgroundColor: empty ? colors.border : color },
           active && styles.active,
           empty && styles.empty,
@@ -56,7 +59,7 @@ export function Tile({ color, icon, label, active, empty, onPress }: TileProps) 
       >
         <MaterialCommunityIcons
           name={icon as never}
-          size={36}
+          size={compact ? 28 : 36}
           color={empty ? colors.textMuted : colors.text}
         />
         <Text style={styles.label} numberOfLines={2}>
@@ -83,6 +86,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: 'transparent',
   },
+  compact: { minHeight: 0, padding: spacing.sm, overflow: 'hidden' },
   active: { borderColor: colors.text },
   empty: { opacity: 0.6 },
   label: { color: colors.text, fontSize: 16, fontWeight: '700' },
