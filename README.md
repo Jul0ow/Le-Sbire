@@ -14,7 +14,7 @@ Application Android et web (Expo SDK 58) qui sert de télécommande Spotify à u
 
 1. `npm install`, puis copier `.env.example` vers `.env` et renseigner `EXPO_PUBLIC_SPOTIFY_CLIENT_ID`, `EXPO_PUBLIC_SUPABASE_URL` et `EXPO_PUBLIC_SUPABASE_KEY`.
 2. Dans le dashboard Spotify, déclarer les redirect URIs : `lesbire://callback`, `http://127.0.0.1:8081/callback` et `https://<ton-domaine-eas>/callback`. Ne jamais utiliser `localhost`. En développement, ouvrir l'app web sur http://127.0.0.1:8081.
-3. Supabase : `supabase link --project-ref <ref>` puis `supabase db push` (migration `supabase/migrations/0001_init.sql`). L'écran de connexion n'a qu'un formulaire email + mot de passe (pas d'inscription) : créer son utilisateur dans le dashboard Supabase (Authentication → Users).
+3. Supabase : `supabase link --project-ref <ref>` puis `supabase db push` (migration `supabase/migrations/0001_init.sql`). L'écran de connexion n'a qu'un formulaire email + mot de passe (pas d'inscription) : créer son utilisateur dans le dashboard Supabase (Authentication → Users), puis **désactiver les inscriptions** (Authentication → Providers → Email → décocher « Allow new users to sign up ») : la clé anon est publique dans le bundle web, sans cela n'importe qui pourrait créer un compte via l'API.
 4. Spike : suivre `docs/spike-results.md` (écran `lab`, accessible en développement uniquement ; build de développement avec `eas build -p android --profile development`).
 5. Lancer : `npx expo start`, puis `w` pour le web (ouvrir http://127.0.0.1:8081).
 6. APK Android : `npm i -g eas-cli`, `eas login`, `eas build -p android --profile preview`, puis installer l'APK.

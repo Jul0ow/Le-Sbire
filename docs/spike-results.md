@@ -60,6 +60,9 @@ Le champ « Jouer » accepte une ou plusieurs URIs séparées par des virgules (
 | 3 | Liste de 3 URIs sur l'enceinte du MJ : les 3 morceaux s'enchaînent seuls, sans silence notable | | |
 | 4 | Fondu par volume audible et fluide (10 paliers sur 2,5 s) sur chaque appareil (enceinte, PC, téléphone) ; noter ceux où `supports_volume=false` | | |
 | 5 | La lecture démarre app en arrière-plan ou écran éteint, l'app pilotant le téléphone lui-même | | |
+| 6 | Appareil disparu (Spotify fermé sur l'appareil choisi, puis tap sur une tuile) : noter le statut et le corps exacts de la réponse (attendu : 404 « Device not found », sans `reason`) et vérifier que l'app affiche « Aucun appareil Spotify actif » + « Choisir un appareil » | | |
+| 7 | Fin d'une liste `uris` (ambiance de 2 morceaux, laisser finir) : Spotify s'arrête-t-il ou l'autoplay enchaîne-t-il des morceaux « similaires » ? Vérifier que l'app relance la même ambiance (enchaînement dans les 20 dernières secondes du dernier morceau) | | |
+| 8 | `PUT /me/player/repeat?state=context` après un `play` avec `uris` : la liste boucle-t-elle ? (piste de repli si l'enchaînement par l'app pose problème) | | |
 
 ### 5. Décision
 
