@@ -115,3 +115,11 @@ export async function seek(deviceId: string, ms: number): Promise<void> {
     { method: "PUT" },
   );
 }
+
+/** Déplace la lecture en cours vers un autre appareil. */
+export async function transfer(deviceId: string): Promise<void> {
+  await spotifyFetch("/me/player", {
+    method: "PUT",
+    body: JSON.stringify({ device_ids: [deviceId], play: true }),
+  });
+}

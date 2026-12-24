@@ -4,7 +4,7 @@ import type { TrackEntry } from '../../domain/types';
 import type { PlaybackState } from '../../spotify/player';
 import { SpotifyError } from '../../spotify/client';
 import type { FadeDeps, FadeOptions } from '../fader';
-import { ADOPT_SETTLE_MS, CONTINUE_BEFORE_END_MS, createEngine, FADE_MS, SYNC_MS } from '../engine';
+import { ADOPT_SETTLE_MS, CONTINUE_BEFORE_END_MS, createEngine, FADE_MS, SYNC_MS, type EngineState } from '../engine';
 
 type Fade = (
   from: number,
@@ -65,6 +65,9 @@ async function setup(opts: { offsetB?: number } = {}) {
       log.push(`vol:${p}`);
     }),
     seek: jest.fn(async (_id: string, _ms: number) => {}),
+    transfer: jest.fn(async (id: string) => {
+      log.push(`transfer:${id}`);
+    }),
   };
   // Fondu instantané : un seul palier, directement au volume cible.
   const fade = jest.fn<ReturnType<Fade>, Parameters<Fade>>(async (from, to, deps, o) => {
@@ -565,3 +568,63 @@ describe('engine (enchaînement de la même ambiance)', () => {
   });
 });
 
+describe('écran Grimoire', () => {
+  it('annonce le changement d’ambiance du toucher à la fin du fondu, avec son origine', async () => {
+    const t = await setup();
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    await s().playAmbiance(t.a.id);
+    expect(s().transition).toBeNull();
+    const seen: EngineState['transition'][] = [];
+    t.engine.subscribe((x) => seen.push(x.transition));
+    await s().playAmbiance(t.b.id, 'library');
+    expect(seen).toContainEqual({ from: { id: t.a.id, origin: 'board' }, to: { id: t.b.id, origin: 'library' } });
+    expect(s()).toMatchObject({ transition: null, currentAmbianceId: t.b.id, currentOrigin: 'library' });
+  });
+
+  it('un échec rend l’ambiance précédente', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().playAmbiance(t.a.id);
+    await t.engine.getState().playAmbiance(t.empty.id);
+    expect(t.engine.getState()).toMatchObject({ transition: null, currentAmbianceId: t.a.id, error: 'Ambiance vide' });
+  });
+
+  it('choisir un appareil adopte son volume et ne le change pas', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1', 27);
+    expect(t.engine.getState().master).toBe(27);
+    expect(t.player.setVolume).not.toHaveBeenCalled();
+    t.engine.getState().selectDevice('dev2', 0);
+    expect(t.engine.getState().master).toBe(27);
+  });
+
+  it('changer d’appareil en pleine musique la déplace', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().playAmbiance(t.a.id);
+    t.engine.getState().selectDevice('dev2');
+    expect(t.player.transfer).toHaveBeenCalledWith('dev2');
+  });
+
+  it('n’adopte pas le volume d’un autre appareil', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(30);
+    t.clock.now = ADOPT_SETTLE_MS + 1;
+    t.setState({ ...playing(100), deviceId: 'pc' });
+    await t.engine.getState().playAmbiance(t.a.id);
+    expect(t.engine.getState().master).toBe(30);
+  });
+
+  it('le volume relatif s’applique à l’ambiance qui joue, pas aux autres', async () => {
+    const t = await setup();
+    t.engine.getState().selectDevice('dev1');
+    await t.engine.getState().setMaster(50);
+    await t.engine.getState().playAmbiance(t.a.id);
+    await t.engine.getState().setOffset(t.b.id, 20);
+    expect(t.engine.getState().lastSetVolume).toBe(50);
+    await t.engine.getState().setOffset(t.a.id, -10);
+    expect(t.engine.getState().lastSetVolume).toBe(40);
+  });
+});

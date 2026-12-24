@@ -11,6 +11,7 @@ const toAmbiance = (r: Row): Ambiance => ({
   color: r.color,
   icon: r.icon,
   volumeOffset: r.volume_offset,
+  motif: r.motif ?? null,
 });
 
 const toEntry = (r: Row): TrackEntry => ({
@@ -54,6 +55,8 @@ export function createSupabaseRepo(db: SupabaseClient): LibraryRepo {
         icon: a.icon,
         volume_offset: a.volumeOffset,
       };
+      // Envoyé seulement s'il est choisi : sans la migration 0002, le reste continue de marcher.
+      if (a.motif) row.motif = a.motif;
       return toAmbiance(check(await db.from('ambiances').upsert(row).select().single())!);
     },
     async deleteAmbiance(id) {

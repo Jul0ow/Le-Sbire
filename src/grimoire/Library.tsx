@@ -4,19 +4,19 @@ import { useGilding } from './AmbianceTile';
 import { Frame } from './Frame';
 import { Lettrine } from './Lettrine';
 import { Parchment } from './Parchment';
-import { songs, splitName } from './text';
+import { describe, splitName } from './text';
 import { color, radius, size, type } from './theme.generated';
 import type { FieldId, MotifId, TileState } from './types';
 
-export type LibraryItem = { id: string; name: string; motif: MotifId; field?: FieldId; count: number; state: TileState };
+export type LibraryItem = { id: string; name: string; motif: MotifId; field?: FieldId; nuance?: string; count?: number; state: TileState };
 
 export function LibraryRow({ item, onPress }: { item: LibraryItem; onPress: () => void }) {
-  const { name, motif, field, count, state } = item;
+  const { name, motif, field, nuance, count, state } = item;
   const gilding = useGilding(state);
   const on = state !== 'rest' && state !== 'leaving';
   const [initial, rest] = splitName(name);
   const detail =
-    state === 'fading' ? 'en fondu…' : state === 'active' ? 'en cours' : state === 'paused' ? 'en pause' : songs(count);
+    state === 'fading' ? 'en fondu…' : state === 'active' ? 'en cours' : state === 'paused' ? 'en pause' : describe(count, nuance);
   return (
     <Pressable
       accessibilityRole="button"

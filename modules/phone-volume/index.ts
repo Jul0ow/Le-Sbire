@@ -10,13 +10,18 @@ export type PhoneVolumeState = {
   playing: boolean;
   /** Nom de la sortie Bluetooth reliée, s'il y en a une. */
   bluetooth: string | null;
+  /** Noms sous lesquels Spotify peut annoncer ce téléphone. */
+  names: string[];
 };
 
-type PhoneVolumeModule = {
+export type PhoneVolume = {
   getState(): PhoneVolumeState;
   setStep(step: number): void;
+  /** Rejoint `step` cran par cran. Faux si un autre ordre l'a interrompu. */
+  fadeTo(step: number, durationMs: number): Promise<boolean>;
+  cancelFade(): void;
   nextTrack(): void;
 };
 
 /** null hors d'Android. */
-export const phoneVolume = requireOptionalNativeModule<PhoneVolumeModule>('PhoneVolume');
+export const phoneVolume = requireOptionalNativeModule<PhoneVolume>('PhoneVolume');

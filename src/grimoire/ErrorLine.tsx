@@ -1,14 +1,14 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { color, radius, shadow, size, type } from './theme.generated';
 
-export function ErrorLine({ children }: { children: string }) {
+export function ErrorLine({ children, onPress }: { children: string; onPress?: () => void }) {
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.box}>
+    <Pressable accessibilityRole="alert" onPress={onPress} accessibilityLiveRegion="polite" style={styles.box}>
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.text}>
         {children}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 

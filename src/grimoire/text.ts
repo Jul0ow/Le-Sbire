@@ -8,3 +8,7 @@ export function splitName(name: string): [string, string] {
   const [first = '', ...rest] = Array.from(name.normalize('NFC'));
   return [first, rest.join('')];
 }
+
+/** Ligne de détail d'une ambiance au repos. */
+export const describe = (count?: number, nuance?: string) =>
+  [nuance, count === undefined ? '…' : count === 0 ? 'vide' : songs(count)].filter(Boolean).join(' · ');

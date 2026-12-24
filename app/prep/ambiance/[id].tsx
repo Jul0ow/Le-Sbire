@@ -8,6 +8,7 @@ import {
   useUpsertEntry,
 } from '@/data/queries';
 import type { Rating, TrackEntry } from '@/domain/types';
+import { GravurePicker } from '@/prep/GravurePicker';
 import { clampOffset } from '@/domain/volume';
 import { Button } from '@/ui/Button';
 import { ScreenShell } from '@/ui/ScreenShell';
@@ -78,6 +79,8 @@ export default function AmbianceDetail() {
           <Button title="+" label="Augmenter le volume" onPress={() => setOffset(STEP)} />
         </View>
       ) : null}
+      {ambiance ? <GravurePicker ambiance={ambiance} onPick={(motif) => save.mutate({ ...ambiance, motif })} /> : null}
+      {save.isError ? <Text style={styles.error}>Enregistrement impossible, réessaie</Text> : null}
       <Text style={styles.heading}>Gardés ({kept.length})</Text>
       {kept.map((e) => (
         <Row key={e.trackUri} entry={e} />
@@ -104,5 +107,6 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   name: { color: colors.text, fontSize: 16 },
+  error: { color: colors.danger },
   artist: { color: colors.textMuted, fontSize: 13 },
 });

@@ -1,30 +1,20 @@
-import type { ImageSource } from 'expo-image';
-
 import type { DeviceKind } from './DeviceRow';
+import { pictureOf } from './gravures';
 import type { GameState } from './game';
-import type { FieldId, MotifId } from './types';
+import type { GameAmbiance } from './GameView';
 
 /** Données d'exemple des maquettes, en attendant le branchement sur la vraie bibliothèque. */
-export type SampleAmbiance = {
-  id: string;
-  name: string;
-  motif: MotifId;
-  field?: FieldId;
-  count: number;
-  image?: ImageSource | number;
-  imagePosition?: `${number}%`;
-  wideImagePosition?: `${number}%`;
-};
+export type SampleAmbiance = Omit<GameAmbiance, 'volume'> & { count: number };
 
 export const BOARD: SampleAmbiance[] = [
-  { id: 'combat', name: 'Combat', motif: 'combat', count: 18, image: require('../../assets/grimoire/gravures/combat.jpg') },
-  { id: 'foret', name: 'Forêt', motif: 'foret', count: 14, image: require('../../assets/grimoire/gravures/foret.jpg') },
-  { id: 'grotte', name: 'Grotte', motif: 'grotte', count: 9, image: require('../../assets/grimoire/gravures/grotte.jpg') },
-  { id: 'mer', name: 'Mer', motif: 'mer', count: 11, image: require('../../assets/grimoire/gravures/mer.jpg') },
-  { id: 'ville', name: 'Ville', motif: 'ville', count: 16, image: require('../../assets/grimoire/gravures/ville.jpg'), wideImagePosition: '12%' },
-  { id: 'taverne', name: 'Taverne', motif: 'taverne', count: 22, image: require('../../assets/grimoire/gravures/taverne.jpg') },
-  { id: 'chateau', name: 'Château', motif: 'chateau', count: 12, image: require('../../assets/grimoire/gravures/chateau.jpg'), wideImagePosition: '12%' },
-  { id: 'rituel', name: 'Rituel', motif: 'rituel', count: 7, image: require('../../assets/grimoire/gravures/rituel.jpg') },
+  { id: 'combat', name: 'Combat', motif: 'combat', count: 18, ...pictureOf('combat') },
+  { id: 'foret', name: 'Forêt', motif: 'foret', count: 14, ...pictureOf('foret') },
+  { id: 'grotte', name: 'Grotte', motif: 'grotte', count: 9, ...pictureOf('grotte') },
+  { id: 'mer', name: 'Mer', motif: 'mer', count: 11, ...pictureOf('mer') },
+  { id: 'ville', name: 'Ville', motif: 'ville', count: 16, ...pictureOf('ville') },
+  { id: 'taverne', name: 'Taverne', motif: 'taverne', count: 22, ...pictureOf('taverne') },
+  { id: 'chateau', name: 'Château', motif: 'chateau', count: 12, ...pictureOf('chateau') },
+  { id: 'rituel', name: 'Rituel', motif: 'rituel', count: 7, ...pictureOf('rituel') },
 ];
 
 export const OFF_BOARD: SampleAmbiance[] = [
@@ -37,10 +27,10 @@ export const OFF_BOARD: SampleAmbiance[] = [
   { id: 'temple', name: 'Temple', motif: 'autre', field: 'rituel', count: 6 },
 ];
 
-export const DEVICES: { name: string; kind: DeviceKind }[] = [
-  { name: 'Salon', kind: 'salon' },
-  { name: 'Téléphone', kind: 'phone' },
-  { name: 'Ordinateur', kind: 'computer' },
+export const DEVICES: { id: string; name: string; kind: DeviceKind }[] = [
+  { id: 'Salon', name: 'Salon', kind: 'salon' },
+  { id: 'Téléphone', name: 'Téléphone', kind: 'phone' },
+  { id: 'Ordinateur', name: 'Ordinateur', kind: 'computer' },
 ];
 
 export const SESSION = 'Séance 12 — Le col des Brumes';

@@ -15,7 +15,7 @@ import { Equalizer } from './Equalizer';
 import { Frame } from './Frame';
 import { Lettrine } from './Lettrine';
 import { outline } from './outline';
-import { signed, songs, splitName } from './text';
+import { describe, signed, splitName } from './text';
 import { color, radius, shadow, space, type } from './theme.generated';
 import type { FieldId, MotifId, TileState } from './types';
 import { VolumeBadge } from './VolumeBadge';
@@ -64,7 +64,10 @@ export type AmbianceTileProps = {
   name: string;
   motif: MotifId;
   field?: FieldId;
-  count: number;
+  /** Précision du nom, affichée avant le nombre de morceaux. */
+  nuance?: string;
+  /** Absent tant qu'on ne le connaît pas. */
+  count?: number;
   image?: ImageSource | number;
   /** Cadrage vertical de la gravure. */
   imagePosition?: `${number}%`;
@@ -78,7 +81,7 @@ export type AmbianceTileProps = {
 };
 
 export function AmbianceTile(props: AmbianceTileProps) {
-  const { name, motif, field, count, image, state = 'rest', volume = 0, width, height } = props;
+  const { name, motif, field, nuance, count, image, state = 'rest', volume = 0, width, height } = props;
   const gilding = useGilding(state);
   const playing = state === 'active' || state === 'paused';
   const lit = playing || state === 'leaving';
@@ -87,7 +90,10 @@ export function AmbianceTile(props: AmbianceTileProps) {
 
   const compact = height < COMPACT_HEIGHT;
   const [initial, rest] = splitName(name);
-  const detail = state === 'fading' ? 'en fondu…' : state === 'paused' ? 'en pause' : songs(count);
+  const detail = state === 'fading' ? 'en fondu…' : state === 'paused' ? 'en pause' : describe(count, nuance);
+
+  // Une demi-tuile n'a pas la place pour la nuance et le nombre : la nuance distingue, elle passe avant.
+  const shown = state !== 'fading' && state !== 'paused' && nuance && count !== 0 ? nuance : detail;
 
   return (
     <Pressable
@@ -125,7 +131,7 @@ export function AmbianceTile(props: AmbianceTileProps) {
             {rest}
           </Text>
           <Text numberOfLines={1} style={styles.detail}>
-            {detail}
+            {shown}
           </Text>
         </View>
       </View>

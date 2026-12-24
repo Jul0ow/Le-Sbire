@@ -61,7 +61,10 @@ export function gameReducer(s: GameState, a: GameAction): GameState {
   }
 }
 
-function stateOf(s: GameState, id: string, visible: (l: Launch) => boolean): TileState {
+/** Ce qu'il faut savoir pour allumer les tuiles. */
+export type Lights = Pick<GameState, 'current' | 'target' | 'playing' | 'device'>;
+
+function stateOf(s: Lights, id: string, visible: (l: Launch) => boolean): TileState {
   if (!s.device) return 'rest';
   if (s.target?.id === id && visible(s.target)) return 'fading';
   if (s.current?.id === id && visible(s.current)) return s.target ? 'leaving' : s.playing ? 'active' : 'paused';
@@ -69,7 +72,7 @@ function stateOf(s: GameState, id: string, visible: (l: Launch) => boolean): Til
 }
 
 /** État d'une tuile du tableau. */
-export const tileState = (s: GameState, id: string) => stateOf(s, id, (l) => l.origin === 'board');
+export const tileState = (s: Lights, id: string) => stateOf(s, id, (l) => l.origin === 'board');
 
 /** État d'une rangée de la bibliothèque, qui montre toujours ce qui joue. */
-export const rowState = (s: GameState, id: string) => stateOf(s, id, () => true);
+export const rowState = (s: Lights, id: string) => stateOf(s, id, () => true);

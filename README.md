@@ -14,15 +14,19 @@ Application Android et web (Expo SDK 58) qui sert de télécommande Spotify à u
 
 1. `npm install`, puis copier `.env.example` vers `.env` et renseigner `EXPO_PUBLIC_SPOTIFY_CLIENT_ID`, `EXPO_PUBLIC_SUPABASE_URL` et `EXPO_PUBLIC_SUPABASE_KEY`.
 2. Dans le dashboard Spotify, déclarer les redirect URIs : `lesbire://callback`, `http://127.0.0.1:8081/callback` et `https://<ton-domaine-eas>/callback`. Ne jamais utiliser `localhost`. En développement, ouvrir l'app web sur http://127.0.0.1:8081.
-3. Supabase : `supabase link --project-ref <ref>` puis `supabase db push` (migration `supabase/migrations/0001_init.sql`). L'écran de connexion n'a qu'un formulaire email + mot de passe (pas d'inscription) : créer son utilisateur dans le dashboard Supabase (Authentication → Users), puis **désactiver les inscriptions** (Authentication → Providers → Email → décocher « Allow new users to sign up ») : la clé anon est publique dans le bundle web, sans cela n'importe qui pourrait créer un compte via l'API.
+3. Supabase : `supabase link --project-ref <ref>` puis `supabase db push` (migrations de `supabase/migrations/` ; ou les coller dans l'ordre dans SQL Editor). L'écran de connexion n'a qu'un formulaire email + mot de passe (pas d'inscription) : créer son utilisateur dans le dashboard Supabase (Authentication → Users), puis **désactiver les inscriptions** (Authentication → Providers → Email → décocher « Allow new users to sign up ») : la clé anon est publique dans le bundle web, sans cela n'importe qui pourrait créer un compte via l'API.
 4. Spike : suivre `docs/spike-results.md` (écran `lab`, accessible en développement uniquement ; build de développement avec `eas build -p android --profile development`).
 5. Lancer : `npx expo start`, puis `w` pour le web (ouvrir http://127.0.0.1:8081).
 6. APK Android : `npm i -g eas-cli`, `eas login`, `eas build -p android --profile preview`, puis installer l'APK.
 7. Déploiement web : `npx expo export -p web && eas deploy --prod`.
 
-## Écran Grimoire (démo)
+## Écran Grimoire
 
-Le nouvel écran de jeu tourne sur données d'exemple, sans compte : bouton « Voir la démo Grimoire » de l'écran de connexion, ou `/grimoire?n=5` à `?n=8` sur le web. Tous les états sont sur `/grimoire/etats`.
+C'est l'écran de jeu (`/play`). La gravure de chaque ambiance se choisit dans sa page de préparation ; sans choix, l'app en propose une d'après le lieu.
+
+Il tourne aussi sur données d'exemple, sans compte : bouton « Voir la démo Grimoire » de l'écran de connexion, ou `/grimoire?n=5` à `?n=8` sur le web. Tous les états sont sur `/grimoire/etats`.
+
+Un changement d'ambiance dure 2,5 s. Spotify règle le volume si l'appareil l'accepte ; si la musique joue sur le téléphone qui fait tourner l'app, c'est le volume d'Android ; sinon, coupure franche.
 
 Ses valeurs viennent de `design/tokens.json`, copie du design system. Après une mise à jour de ce fichier : `npm run theme`.
 
@@ -45,4 +49,4 @@ La recette sur appareils réels est dans `docs/recette-v1.md`.
 
 **Préparer** (surtout sur PC) : Explorer ses playlists, Trier les morceaux dans des ambiances, consulter la Bibliothèque, composer des Tableaux de tuiles, et traiter la liste « À revoir ».
 
-**Jouer** : choisir l'appareil Spotify, régler le volume maître, puis taper les tuiles pour lancer les ambiances. Le bouton ⏭ passe au morceau suivant et apprend à l'app : le morceau zappé arrive dans « À revoir ».
+**Jouer** : toucher une tuile pour lancer son ambiance, appuyer longtemps pour régler son volume relatif. L'app reprend l'appareil Spotify qui joue ; l'enceinte en haut à droite permet d'en changer. Le bouton ⏭ passe au morceau suivant et apprend à l'app : le morceau zappé arrive dans « À revoir ».
