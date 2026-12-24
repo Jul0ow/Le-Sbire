@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FadeTrialPanel } from '@/lab/FadeTrialPanel';
 import { useSpotifyLogin } from '@/spotify/auth';
 import { describeSpotifyError } from '@/spotify/errors';
 import * as player from '@/spotify/player';
@@ -61,10 +62,10 @@ function LabScreen() {
     return () => clearInterval(id);
   }, []);
 
+  const list = uris.split(',').map((u) => u.trim()).filter(Boolean);
   const playUris = () =>
     run(async () => {
       if (!deviceId) throw new Error('no device selected');
-      const list = uris.split(',').map((u) => u.trim()).filter(Boolean);
       await player.play({ deviceId, uris: list });
     });
 
@@ -119,6 +120,7 @@ function LabScreen() {
         />
         <Btn label="Jouer" onPress={playUris} disabled={!deviceId || !uris.trim()} />
         <Btn label="Fondu 100→0→100" onPress={fade} disabled={!deviceId} />
+        <FadeTrialPanel deviceId={deviceId} uris={list} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Text style={styles.text}>État</Text>
         <Text style={styles.dim}>
