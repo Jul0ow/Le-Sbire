@@ -30,5 +30,6 @@ Sinon, l'app fera une coupure franche sur cet appareil, et gardera l'animation.
 ## Résultats
 
 - **Téléphone (HD1910)** : Spotify annonce `supports_volume = false`. Le volume n'est pas réglable par l'API, donc pas de fondu à distance quand le téléphone joue, Bluetooth compris.
-- **Web Player (Firefox)** : premier essai non concluant, le contrôle relisait le volume trop tôt (corrigé).
+- **PC** : le fondu marche bien (à l'oreille).
+- **Téléphone en Bluetooth, par le volume d'Android** : à faire. Dans l'APK : « Voir la démo Grimoire », puis « Essai du fondu en Bluetooth ».
 - **Enceinte en Spotify Connect** : à faire.

@@ -12,6 +12,7 @@ export default function GrimoireMenu() {
         <Button key={n} title={`Tableau de ${n} ambiances`} onPress={() => router.push(`/grimoire?n=${n}`)} />
       ))}
       <Button title="Tous les états" onPress={() => router.push('/grimoire/etats')} />
+      <Button title="Essai du fondu en Bluetooth" onPress={() => router.push('/grimoire/bluetooth')} />
     </ScreenShell>
   );
 }
