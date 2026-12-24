@@ -7,6 +7,7 @@ import {
   type DiscoveryDocument,
 } from 'expo-auth-session';
 import { tokenStore, type SpotifyTokens } from './tokenStore';
+import { readLoginResponse, rememberLogin } from './webLogin';
 
 export type { SpotifyTokens };
 
@@ -112,6 +113,27 @@ export async function forceRefreshAccessToken(): Promise<string> {
   return refreshing;
 }
 
+async function exchangeCode(code: string, codeVerifier: string): Promise<void> {
+  const t = await exchangeCodeAsync(
+    { clientId: clientId(), code, redirectUri: redirectUri(), extraParams: { code_verifier: codeVerifier } },
+    discovery,
+  );
+  if (!t.refreshToken) throw new SpotifyAuthError('Aucun refresh token reçu.');
+  await tokenStore.set({
+    accessToken: t.accessToken,
+    refreshToken: t.refreshToken,
+    expiresAt: Date.now() + (t.expiresIn ?? 3600) * 1000,
+  });
+}
+
+/** Page de retour (web) : enregistre les jetons et rend l'adresse d'où la connexion est partie. */
+export async function finishWebLogin(search: string): Promise<string> {
+  const { code, codeVerifier, returnTo } = readLoginResponse(search);
+  await exchangeCode(code, codeVerifier);
+  return returnTo;
+}
+
+/** Natif : attend la fin de la connexion. Web : quitte la page, la suite se passe dans `finishWebLogin`. */
 export function useSpotifyLogin(): { login(): Promise<void>; ready: boolean } {
   const [request, , promptAsync] = useAuthRequest(
     {
@@ -125,25 +147,17 @@ export function useSpotifyLogin(): { login(): Promise<void>; ready: boolean } {
   );
 
   const login = useCallback(async () => {
+    if (Platform.OS === 'web') {
+      if (!request?.url || !request.codeVerifier) throw new SpotifyAuthError('Connexion pas encore prête.');
+      rememberLogin(request.state, request.codeVerifier);
+      window.location.assign(request.url);
+      return;
+    }
     const result = await promptAsync();
     if (result.type !== 'success') return;
     if (!request?.codeVerifier) throw new SpotifyAuthError('Code verifier PKCE manquant.');
     try {
-      const t = await exchangeCodeAsync(
-        {
-          clientId: clientId(),
-          code: result.params.code,
-          redirectUri: redirectUri(),
-          extraParams: { code_verifier: request.codeVerifier },
-        },
-        discovery,
-      );
-      if (!t.refreshToken) throw new SpotifyAuthError('Aucun refresh token reçu.');
-      await tokenStore.set({
-        accessToken: t.accessToken,
-        refreshToken: t.refreshToken,
-        expiresAt: Date.now() + (t.expiresIn ?? 3600) * 1000,
-      });
+      await exchangeCode(result.params.code, request.codeVerifier);
     } catch (e) {
       if (e instanceof SpotifyAuthError) throw e;
       throw new SpotifyAuthError('Échec de la connexion Spotify.');

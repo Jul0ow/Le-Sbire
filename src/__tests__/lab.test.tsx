@@ -67,3 +67,14 @@ describe('lab', () => {
     expect(after[after.length - 1]).toEqual(['d', 60]);
   });
 });
+
+it('passe de « non connecté » à « connecté » sans laisser l’erreur', async () => {
+  m.getState.mockRejectedValueOnce(new Error('x'));
+  await render(<Lab />);
+  expect(await screen.findByText('Erreur Spotify')).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2000);
+  });
+  expect(screen.getByText('✓ Connecté à Spotify')).toBeTruthy();
+  expect(screen.queryByText('Erreur Spotify')).toBeNull();
+});
