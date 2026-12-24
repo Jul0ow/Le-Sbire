@@ -18,9 +18,9 @@
 5. « Réduire les animations » : contour plein, égaliseur figé (`AmbianceTile.test.tsx`).
 
 ## Tâches
-- [ ] **1. Thème** : `design/tokens.json`, `scripts/generate-theme.js` → `src/grimoire/theme.generated.ts` (`color`, `space`, `size`, `radius`, `shadow`, `type`). Test : le fichier généré est à jour.
-- [ ] **2. Lettrine et AmbianceTile** : `paths.ts`, `Lettrine.tsx`, `Equalizer.tsx`, `VolumeBadge.tsx`, `AmbianceTile.tsx`, galerie `app/grimoire/etats.tsx`.
-- [ ] **3. Logique** : `game.ts` (`gameReducer`, `tileState`, `rowState`), `useGame.ts` (minuterie du fondu).
-- [ ] **4. TileGrid et écran** : `layout.ts` (`tileLayout`), `TileGrid.tsx`, barre, en-tête, feuilles, bibliothèque, `GameScreen.tsx`, route `app/grimoire/index.tsx`.
-- [ ] **5. Essai du fondu** : `src/lab/fadeTrial.ts` et l'écran `lab` : 5, 10 et 16 paliers, dix fondus de suite, délais, refus, volume relu, par appareil.
+- [x] **1. Thème** : `design/tokens.json`, `scripts/generate-theme.js` → `src/grimoire/theme.generated.ts` (`color`, `space`, `size`, `radius`, `shadow`, `type`). Test : le fichier généré est à jour.
+- [x] **2. Lettrine et AmbianceTile** : `paths.ts`, `Lettrine.tsx`, `Equalizer.tsx`, `VolumeBadge.tsx`, `AmbianceTile.tsx`, galerie `app/grimoire/etats.tsx`.
+- [x] **3. Logique** : `game.ts` (`gameReducer`, `tileState`, `rowState`), `useGame.ts` (minuterie du fondu).
+- [x] **4. TileGrid et écran** : `layout.ts` (`tileLayout`), `TileGrid.tsx`, barre, en-tête, feuilles, bibliothèque, `GameScreen.tsx`, route `app/grimoire/index.tsx`.
+- [x] **5. Essai du fondu** : `src/lab/fadeTrial.ts` et l'écran `lab` : 5, 10 et 16 paliers, dix fondus de suite, délais, refus, volume relu, par appareil.
 - [ ] **6. Vérification** : tests, types, lint, captures face aux maquettes, APK.

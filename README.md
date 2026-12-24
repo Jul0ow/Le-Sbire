@@ -20,6 +20,14 @@ Application Android et web (Expo SDK 58) qui sert de télécommande Spotify à u
 6. APK Android : `npm i -g eas-cli`, `eas login`, `eas build -p android --profile preview`, puis installer l'APK.
 7. Déploiement web : `npx expo export -p web && eas deploy --prod`.
 
+## Écran Grimoire (démo)
+
+Le nouvel écran de jeu tourne sur données d'exemple, sans compte : bouton « Voir la démo Grimoire » de l'écran de connexion, ou `/grimoire?n=5` à `?n=8` sur le web. Tous les états sont sur `/grimoire/etats`.
+
+Ses valeurs viennent de `design/tokens.json`, copie du design system. Après une mise à jour de ce fichier : `npm run theme`.
+
+L'essai du fondu à distance est décrit dans `docs/essai-fondu.md`.
+
 ## Tests
 
 - `npx jest` : suites unitaires et d'interface.
