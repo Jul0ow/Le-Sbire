@@ -24,6 +24,8 @@ import { VolumeBadge } from './VolumeBadge';
 export const FADE_MS = 2500;
 const LONG_PRESS_MS = 450;
 const SETTLE_MS = 150;
+/** En dessous, l'égaliseur toucherait la lettrine : il passe à droite. */
+const COMPACT_HEIGHT = 106;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -83,6 +85,7 @@ export function AmbianceTile(props: AmbianceTileProps) {
   const strength = state === 'paused' ? 0.55 : lit ? 1 : 0;
   const ring = useAnimatedStyle(() => ({ opacity: gilding.value * strength }));
 
+  const compact = height < COMPACT_HEIGHT;
   const [initial, rest] = splitName(name);
   const detail = state === 'fading' ? 'en fondu…' : state === 'paused' ? 'en pause' : songs(count);
 
@@ -126,14 +129,12 @@ export function AmbianceTile(props: AmbianceTileProps) {
           </Text>
         </View>
       </View>
-      {volume ? (
-        <View style={styles.badge}>
-          <VolumeBadge value={volume} />
-        </View>
-      ) : null}
-      {playing ? (
-        <View style={styles.equalizer}>
-          <Equalizer playing={state === 'active'} />
+      {volume || playing ? (
+        <View pointerEvents="none" style={[styles.top, compact && styles.topCompact]}>
+          {playing ? <Equalizer playing={state === 'active'} /> : null}
+          <View style={styles.badge}>
+            <VolumeBadge value={volume} />
+          </View>
         </View>
       ) : null}
     </Pressable>
@@ -176,6 +177,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   detail: { ...type.detail, color: color.textMuted },
-  badge: { position: 'absolute', right: space.corner, top: space.corner },
-  equalizer: { position: 'absolute', left: space.corner, top: space.corner },
+  top: { position: 'absolute', left: space.corner, right: space.corner, top: space.corner, flexDirection: 'row' },
+  topCompact: { left: undefined, top: 7, flexDirection: 'row-reverse', gap: 4 },
+  badge: { marginLeft: 'auto' },
 });

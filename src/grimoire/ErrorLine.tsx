@@ -1,0 +1,25 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { color, radius, shadow, size, type } from './theme.generated';
+
+export function ErrorLine({ children }: { children: string }) {
+  return (
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.box}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.text}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    height: size.error,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderRadius: radius.panel,
+    backgroundColor: color.error,
+    boxShadow: shadow.error,
+  },
+  text: { ...type.errorLine, color: color.onError, textAlign: 'center' },
+});

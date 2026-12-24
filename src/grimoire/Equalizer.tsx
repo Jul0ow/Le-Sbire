@@ -36,7 +36,8 @@ function Bar({ rest, ms, moving }: { rest: number; ms: number; moving: boolean }
 }
 
 export function Equalizer({ playing }: { playing: boolean }) {
-  const moving = playing && !useReducedMotion();
+  const reduced = useReducedMotion();
+  const moving = playing && !reduced;
   return (
     <View aria-hidden style={styles.box} testID={moving ? 'equalizer-moving' : 'equalizer-still'}>
       {BARS.map((b) => (

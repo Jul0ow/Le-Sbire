@@ -6,8 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useAuthState } from '@/auth/useAuthState';
 import { RepoProvider, useRepo } from '@/data/queries';
 
-// Routes accessibles sans connexion (lab : écran de spike, dev seulement).
-const PUBLIC_ROUTES = ['login', 'callback', 'lab'];
+// Routes accessibles sans connexion (lab : écran de spike, dev seulement ; grimoire : démo sur données d'exemple).
+const PUBLIC_ROUTES = ['login', 'callback', 'lab', 'grimoire'];
 
 function Guarded() {
   const { status } = useAuthState();
