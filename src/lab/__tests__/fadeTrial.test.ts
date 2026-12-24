@@ -1,4 +1,4 @@
-import { obeysVolume, runFade, summarize, type TrialDeps } from '../fadeTrial';
+import { runFade, summarize, volumeEcho, type TrialDeps } from '../fadeTrial';
 
 /** Appareil simulé, avec une horloge qui n'avance que par les attentes et les réponses. */
 function device({ latency = 50, obeys = true, failAt = 0 } = {}) {
@@ -46,11 +46,15 @@ it('un refus rend le volume de départ', async () => {
   expect(d.volume()).toBe(60);
 });
 
-it('repère un appareil qui accepte la commande sans l’appliquer', async () => {
-  const good = device();
-  expect(await obeysVolume(60, good.deps)).toBe(true);
-  expect(good.volume()).toBe(60);
-  expect(await obeysVolume(60, device({ obeys: false }).deps)).toBe(false);
+it('attend un volume annoncé en retard, puis rend le volume de départ', async () => {
+  const d = device();
+  const late: TrialDeps = { ...d.deps, readVolume: async () => (d.deps.now() < 3000 ? 60 : d.volume()) };
+  expect(await volumeEcho(60, late)).toBeGreaterThan(2000);
+  expect(d.volume()).toBe(60);
+});
+
+it('abandonne si le volume annoncé ne change jamais', async () => {
+  expect(await volumeEcho(60, device({ obeys: false }).deps)).toBeNull();
 });
 
 it('résume une série', () => {

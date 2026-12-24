@@ -5,7 +5,7 @@ import { describeSpotifyError } from '@/spotify/errors';
 import * as player from '@/spotify/player';
 import { Button } from '@/ui/Button';
 
-import { obeysVolume, runFade, summarize, type FadeReport, type TrialDeps } from './fadeTrial';
+import { runFade, seconds, summarize, volumeEcho, type FadeReport, type TrialDeps } from './fadeTrial';
 
 const STEPS = [5, 10, 16];
 const PAUSE_MS = 1500;
@@ -46,7 +46,12 @@ export function FadeTrialPanel({ deviceId, uris }: { deviceId: string | null; ur
         cancelled: () => cancelled.current,
       };
       await deps.switchTrack();
-      if (!(await obeysVolume(volume, deps))) return say('L’appareil accepte la commande mais ne change pas de volume');
+      const echo = await volumeEcho(volume, deps);
+      say(
+        echo === null
+          ? 'Spotify n’annonce pas le nouveau volume. Le fondu part quand même : fie-toi à ton oreille'
+          : `Nouveau volume annoncé après ${seconds(echo)}`,
+      );
       for (let i = 0; i < times && !cancelled.current; i++) {
         await deps.sleep(PAUSE_MS);
         if (!cancelled.current) reports.push(await runFade(volume, steps, deps));

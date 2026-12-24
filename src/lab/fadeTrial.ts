@@ -66,21 +66,30 @@ export async function runFade(volume: number, steps: number, deps: TrialDeps): P
   return report;
 }
 
-/** L'appareil obéit-il vraiment ? Certains acceptent la commande sans rien changer. */
-export async function obeysVolume(volume: number, deps: TrialDeps): Promise<boolean> {
+const PROBE_LIMIT_MS = 6000;
+
+/**
+ * Change le volume et attend que Spotify annonce la nouvelle valeur. Rend le délai, ou null si elle
+ * n'arrive jamais. Spotify peut l'annoncer en retard : null ne prouve pas que l'appareil a refusé.
+ */
+export async function volumeEcho(volume: number, deps: TrialDeps): Promise<number | null> {
   const probe = volume >= 20 ? volume - 10 : volume + 10;
   try {
     await deps.setVolume(probe);
-    await deps.sleep(1000);
-    const read = await deps.readVolume();
-    // Certains appareils arrondissent à leurs propres crans.
-    return read !== null && Math.abs(read - probe) < Math.abs(read - volume);
+    const start = deps.now();
+    while (deps.now() - start < PROBE_LIMIT_MS && !deps.cancelled()) {
+      await deps.sleep(500);
+      const read = await deps.readVolume();
+      // Certains appareils arrondissent à leurs propres crans.
+      if (read !== null && Math.abs(read - probe) < Math.abs(read - volume)) return deps.now() - start;
+    }
+    return null;
   } finally {
     await deps.setVolume(volume).catch(() => {});
   }
 }
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 
 export function summarize(steps: number, reports: FadeReport[]): string {
   const delays = reports.flatMap((r) => r.delays).sort((a, b) => a - b);

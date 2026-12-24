@@ -26,3 +26,9 @@ Le PC ne sert que de télécommande. Commence à un volume modéré, entre 30 et
 
 **Réussi** si 10 fondus sur 10 durent moins de 3 s, sans marches audibles ni blocage de Spotify.
 Sinon, l'app fera une coupure franche sur cet appareil, et gardera l'animation.
+
+## Résultats
+
+- **Téléphone (HD1910)** : Spotify annonce `supports_volume = false`. Le volume n'est pas réglable par l'API, donc pas de fondu à distance quand le téléphone joue, Bluetooth compris.
+- **Web Player (Firefox)** : premier essai non concluant, le contrôle relisait le volume trop tôt (corrigé).
+- **Enceinte en Spotify Connect** : à faire.
