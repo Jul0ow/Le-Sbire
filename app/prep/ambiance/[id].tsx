@@ -79,7 +79,7 @@ export default function AmbianceDetail() {
           <Button title="+" label="Augmenter le volume" onPress={() => setOffset(STEP)} />
         </View>
       ) : null}
-      {ambiance ? <GravurePicker ambiance={ambiance} onPick={(motif) => save.mutate({ ...ambiance, motif })} /> : null}
+      {ambiance ? <GravurePicker {...ambiance} onPick={(motif) => save.mutate({ ...ambiance, motif })} /> : null}
       {save.isError ? <Text style={styles.error}>Enregistrement impossible, réessaie</Text> : null}
       <Text style={styles.heading}>Gardés ({kept.length})</Text>
       {kept.map((e) => (

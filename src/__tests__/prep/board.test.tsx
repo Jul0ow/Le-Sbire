@@ -53,7 +53,9 @@ test('flags empty ambiance', async () => {
   await ambiances(repo, 5, false); // N0 sans morceau gardé
   await renderWithProviders(<BoardEditor />, { repo });
   for (let i = 0; i < 5; i++) await fireEvent.press(await screen.findByLabelText(`Lieu › N${i}`));
-  await waitFor(() => expect(screen.getAllByText('vide')).toHaveLength(1));
+  await fireEvent(screen.getByTestId('board-preview'), 'layout', { nativeEvent: { layout: { width: 390 } } });
+  await waitFor(() => expect(screen.getAllByText('N0 · vide')).toHaveLength(1));
+  expect(screen.getAllByLabelText(/^Lieu, N\d/)).toHaveLength(5);
 });
 
 test('activate makes board active', async () => {

@@ -7,13 +7,13 @@ import { keys, useAmbiances, useRepo, useSaveAmbiance } from '@/data/queries';
 import type { Ambiance, Board, Tile } from '@/domain/types';
 import { clampOffset } from '@/domain/volume';
 import type { DeviceKind } from '@/grimoire/DeviceRow';
-import { GameView, type GameAmbiance } from '@/grimoire/GameView';
-import { motifOf, pictureOf } from '@/grimoire/gravures';
+import { GameView } from '@/grimoire/GameView';
 import { describeSpotifyError } from '@/spotify/errors';
 import type { Device } from '@/spotify/player';
 import { prefs } from '@/spotify/tokenStore';
 import { LAST_DEVICE_KEY } from '@/ui/DevicePicker';
 
+import { ambianceView } from './ambianceView';
 import { MASTER_KEY, parseMaster } from './master';
 
 function kindOf(type: string): DeviceKind {
@@ -92,30 +92,20 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
     queries: ambiances.map((a) => ({ queryKey: keys.entries(a.id), queryFn: () => repo.listEntries(a.id) })),
   });
 
-  const view = (a: Ambiance): GameAmbiance => {
-    const motif = motifOf(a);
-    const list = entries[ambiances.indexOf(a)]?.data;
-    return {
-      id: a.id,
-      name: a.place,
-      nuance: a.nuance || undefined,
-      motif,
-      ...pictureOf(motif),
-      count: list?.filter((e) => e.status === 'kept').length,
-      volume: a.volumeOffset,
-    };
+  const view = (a: Ambiance, label?: string | null) => {
+    const kept = entries[ambiances.indexOf(a)]?.data?.filter((e) => e.status === 'kept');
+    return ambianceView(a, kept?.length, label);
   };
 
   const boardItems = tiles.flatMap((t) => {
     const a = ambiances.find((x) => x.id === t.ambianceId);
-    // Un libellé choisi pour la tuile dit déjà tout : pas de nuance en plus.
-    return a ? [{ ...view(a), key: t.id, ...(t.label ? { name: t.label, nuance: undefined } : {}) }] : [];
+    return a ? [{ ...view(a, t.label), key: t.id }] : [];
   });
   const onBoard = new Set(tiles.map((t) => t.ambianceId));
   const sorted = [...ambiances].sort((a, b) => a.place.localeCompare(b.place) || a.nuance.localeCompare(b.nuance));
   const sections = [
-    { title: 'Hors du tableau', items: sorted.filter((a) => !onBoard.has(a.id)).map(view) },
-    { title: 'Sur le tableau de la séance', items: sorted.filter((a) => onBoard.has(a.id)).map(view) },
+    { title: 'Hors du tableau', items: sorted.filter((a) => !onBoard.has(a.id)).map((a) => view(a)) },
+    { title: 'Sur le tableau de la séance', items: sorted.filter((a) => onBoard.has(a.id)).map((a) => view(a)) },
   ].filter((s) => s.items.length > 0);
 
   const { transition, currentAmbianceId, currentOrigin, deviceId } = engine;

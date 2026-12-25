@@ -16,6 +16,9 @@ const FIELDS: Record<FieldId, string> = {
   rituel: color.fieldRituel,
 };
 
+/** Teinte d'un motif ; « autre » prend celle de la ville, faute d'en avoir une. */
+export const fieldTint = (motif: MotifId, field?: FieldId) => FIELDS[field ?? (motif === 'autre' ? 'ville' : motif)];
+
 export type LettrineProps = {
   letter: string;
   motif: MotifId;
@@ -27,7 +30,7 @@ export type LettrineProps = {
 
 /** Décorative : le nom entier est porté par le bouton qui la contient. */
 export function Lettrine({ letter, motif, field, gilded }: LettrineProps) {
-  const tint = FIELDS[field ?? (motif === 'autre' ? 'ville' : motif)];
+  const tint = fieldTint(motif, field);
   const rising = useAnimatedStyle(() => ({ height: gilded.value * size.lettrine }));
   return (
     <View

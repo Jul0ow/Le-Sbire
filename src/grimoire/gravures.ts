@@ -40,4 +40,4 @@ type Named = { place: string; nuance: string; motif?: MotifId | null };
 export const motifOf = (a: Named): MotifId => a.motif ?? guessMotif(a.place, a.nuance);
 
 /** Image et cadrage d'un motif ; rien pour « autre ». */
-export const pictureOf = (motif: MotifId) => (motif === 'autre' ? {} : GRAVURES[motif]);
+export const pictureOf = (motif: MotifId): Partial<Gravure> => (motif === 'autre' ? {} : GRAVURES[motif]);

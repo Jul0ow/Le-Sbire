@@ -1,14 +1,21 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Ambiance } from '@/domain/types';
 import { GRAVURES, motifOf } from '@/grimoire/gravures';
 import type { FieldId, MotifId } from '@/grimoire/types';
 import { colors, spacing } from '@/ui/theme';
 
+type GravurePickerProps = {
+  place: string;
+  nuance: string;
+  /** null : pas encore choisie. */
+  motif?: MotifId | null;
+  onPick(motif: MotifId): void;
+};
+
 /** Gravure de la tuile en jeu. Sans choix, l'app en propose une d'après le lieu. */
-export function GravurePicker({ ambiance, onPick }: { ambiance: Ambiance; onPick(motif: MotifId): void }) {
-  const current = motifOf(ambiance);
+export function GravurePicker({ place, nuance, motif: chosen, onPick }: GravurePickerProps) {
+  const current = motifOf({ place, nuance, motif: chosen });
   const choice = (motif: MotifId, label: string, image?: number) => (
     <Pressable
       key={motif}
@@ -24,7 +31,7 @@ export function GravurePicker({ ambiance, onPick }: { ambiance: Ambiance; onPick
   );
   return (
     <View style={styles.box}>
-      <Text style={styles.title}>{ambiance.motif ? 'Gravure' : 'Gravure (proposée)'}</Text>
+      <Text style={styles.title}>{chosen ? 'Gravure' : 'Gravure (proposée d’après le lieu)'}</Text>
       <View style={styles.row}>
         {(Object.keys(GRAVURES) as FieldId[]).map((id) => choice(id, GRAVURES[id].label, GRAVURES[id].image))}
         {choice('autre', 'Sans gravure')}
