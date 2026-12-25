@@ -10,7 +10,7 @@ import type { FieldId, MotifId, TileState } from './types';
 
 export type LibraryItem = { id: string; name: string; motif: MotifId; field?: FieldId; nuance?: string; count?: number; state: TileState };
 
-export function LibraryRow({ item, onPress }: { item: LibraryItem; onPress: () => void }) {
+export function LibraryRow({ item, onPress }: { item: LibraryItem; onPress?: () => void }) {
   const { name, motif, field, nuance, count, state } = item;
   const gilding = useGilding(state);
   const on = state !== 'rest' && state !== 'leaving';
@@ -21,7 +21,8 @@ export function LibraryRow({ item, onPress }: { item: LibraryItem; onPress: () =
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${detail}`}
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on, disabled: !onPress }}
+      disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -52,7 +53,7 @@ export function Library({ sections, width, height, onLaunch }: LibraryProps) {
               {title}
             </Text>
             {items.map((item) => (
-              <LibraryRow key={item.id} item={item} onPress={() => onLaunch(item.id)} />
+              <LibraryRow key={item.id} item={item} onPress={item.count === 0 ? undefined : () => onLaunch(item.id)} />
             ))}
           </View>
         ))}

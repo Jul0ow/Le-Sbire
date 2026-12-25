@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { SYNC_MS, useEngine, type EngineState, type Origin } from '@/audio/engine';
-import { keys, useAmbiances, useRepo, useSaveAmbiance } from '@/data/queries';
+import { keys, useAmbiances, usePatchAmbiance, useRepo } from '@/data/queries';
 import type { Ambiance, Board, Tile } from '@/domain/types';
 import { clampOffset } from '@/domain/volume';
 import type { DeviceKind } from '@/grimoire/DeviceRow';
@@ -77,7 +77,7 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
   const engine = useEngine((s) => s);
   const { sync, setMaster } = engine;
   const { devices, error: deviceError, refresh, choose } = useDevices(engine);
-  const save = useSaveAmbiance();
+  const save = usePatchAmbiance();
   const data = useAmbiances().data;
   const ambiances = useMemo(() => data ?? [], [data]);
 
@@ -114,6 +114,12 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
     (e) => e.trackUri === engine.currentTrackUri,
   );
 
+  // Sans appareil, le moteur ne peut que le redire : la ligne dédiée dit quoi faire.
+  const engineError = deviceId ? engine.error : null;
+
+  /** Ambiance dont le volume relatif a bougé depuis l'ouverture de sa feuille. */
+  const retuned = useRef<string | null>(null);
+
   /** Relancer ce qui joue déjà ne coupe pas la musique : on reprend, et on allume la tuile. */
   const launch = (id: string, origin: Origin) => {
     if (transition?.to.id === id) return;
@@ -124,6 +130,7 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
 
   const setRelative = (id: string, value: number) => {
     const volumeOffset = clampOffset(value);
+    retuned.current = id;
     qc.setQueryData<Ambiance[]>(keys.ambiances, (list) => list?.map((a) => (a.id === id ? { ...a, volumeOffset } : a)));
     void engine.setOffset(id, volumeOffset);
   };
@@ -143,11 +150,11 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
       volume={engine.master}
       track={track && { title: track.name, artist: track.artist }}
       devices={devices.map((d) => ({ id: d.id, name: d.name, kind: kindOf(d.type) }))}
-      error={engine.error ?? deviceError ?? (save.isError ? 'Volume relatif non enregistré' : null)}
+      error={engineError ?? deviceError ?? (save.isError ? 'Volume relatif non enregistré' : null)}
       onRetry={() => {
-        if (engine.error) void engine.retry();
+        if (engineError) void engine.retry();
         else if (deviceError) void refresh();
-        else save.reset();
+        else if (save.variables) save.mutate(save.variables);
       }}
       onLaunch={launch}
       onToggle={() => void engine.togglePause()}
@@ -159,8 +166,10 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
       }}
       onRelative={setRelative}
       onRelativeDone={(id) => {
+        if (retuned.current !== id) return;
+        retuned.current = null;
         const a = qc.getQueryData<Ambiance[]>(keys.ambiances)?.find((x) => x.id === id);
-        if (a) save.mutate(a);
+        if (a) save.mutate({ id, volumeOffset: a.volumeOffset });
       }}
       onDevice={(id) => {
         const d = devices.find((x) => x.id === id);

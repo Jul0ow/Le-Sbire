@@ -3,8 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import {
   useAmbiances,
   useEntries,
+  usePatchAmbiance,
   useRemoveEntry,
-  useSaveAmbiance,
   useUpsertEntry,
 } from '@/data/queries';
 import type { Rating, TrackEntry } from '@/domain/types';
@@ -57,14 +57,14 @@ export default function AmbianceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ambiances = useAmbiances();
   const entries = useEntries(id);
-  const save = useSaveAmbiance();
+  const save = usePatchAmbiance();
   const ambiance = ambiances.data?.find((a) => a.id === id);
   const list = entries.data ?? [];
   const kept = list.filter((e) => e.status === 'kept');
   const discarded = list.filter((e) => e.status === 'discarded');
 
   const setOffset = (delta: number) => {
-    if (ambiance) save.mutate({ ...ambiance, volumeOffset: clampOffset(ambiance.volumeOffset + delta) });
+    if (ambiance) save.mutate({ id, volumeOffset: clampOffset(ambiance.volumeOffset + delta) });
   };
 
   return (
@@ -79,7 +79,7 @@ export default function AmbianceDetail() {
           <Button title="+" label="Augmenter le volume" onPress={() => setOffset(STEP)} />
         </View>
       ) : null}
-      {ambiance ? <GravurePicker {...ambiance} onPick={(motif) => save.mutate({ ...ambiance, motif })} /> : null}
+      {ambiance ? <GravurePicker {...ambiance} onPick={(motif) => save.mutate({ id, motif })} /> : null}
       {save.isError ? <Text style={styles.error}>Enregistrement impossible, réessaie</Text> : null}
       <Text style={styles.heading}>Gardés ({kept.length})</Text>
       {kept.map((e) => (

@@ -26,6 +26,9 @@ export function createMemoryRepo(): LibraryRepo {
       ambiances.push(created);
       return { ...created };
     },
+    async patchAmbiance({ id, ...patch }) {
+      ambiances = ambiances.map((a) => (a.id === id ? { ...a, ...patch } : a));
+    },
     async deleteAmbiance(id) {
       ambiances = ambiances.filter((a) => a.id !== id);
       entries = entries.filter((e) => e.ambianceId !== id);

@@ -9,6 +9,7 @@ jest.mock('@/spotify/tokenStore', () => ({
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createStore } from 'zustand/vanilla';
+import { SpotifyError } from '@/spotify/client';
 import { EngineProvider, type EngineState, type EngineStore } from '@/audio/engine';
 import { createMemoryRepo } from '@/data/memoryRepo';
 import { renderWithProviders } from '@/test-utils/renderWithProviders';
@@ -159,4 +160,50 @@ test('appui long : volume relatif entendu tout de suite, enregistré à la ferme
   expect((await repo.listAmbiances())[0].volumeOffset).toBe(0);
   await fireEvent.press(screen.getByLabelText('Fermer'));
   await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
+});
+
+test('fermer la feuille sans rien changer n’enregistre rien', async () => {
+  const { repo } = await setup();
+  const writes = [jest.spyOn(repo, 'patchAmbiance'), jest.spyOn(repo, 'saveAmbiance')];
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  writes.forEach((w) => expect(w).not.toHaveBeenCalled());
+});
+
+test('le volume relatif n’écrase pas un renommage fait sur le PC', async () => {
+  const { ids, repo } = await setup();
+  const a = (await repo.listAmbiances())[0];
+  await repo.saveAmbiance({ ...a, place: 'Forêt noire' });
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await waitFor(async () =>
+    expect((await repo.listAmbiances())[0]).toMatchObject({ id: ids[0], place: 'Forêt noire', volumeOffset: 5 }),
+  );
+});
+
+test('un volume relatif non enregistré est renvoyé quand on touche l’erreur', async () => {
+  const { repo } = await setup();
+  jest.spyOn(repo, 'patchAmbiance').mockRejectedValueOnce(new Error('réseau'));
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await fireEvent.press(await screen.findByText(/Volume relatif non enregistré/));
+  await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
+  await waitFor(() => expect(screen.queryByText(/Volume relatif non enregistré/)).toBeNull());
+});
+
+test('sans réseau à l’ouverture, dit la vraie cause plutôt que « aucun appareil »', async () => {
+  const listDevices = jest.fn().mockRejectedValue(new SpotifyError('x', 0, 'network'));
+  await setup({ deviceId: null, listDevices });
+  await fireEvent.press(await screen.findByText(/Connexion perdue — touche pour réessayer/));
+  expect(screen.queryByText(/Aucun appareil Spotify actif/)).toBeNull();
+  expect(listDevices).toHaveBeenCalledTimes(2);
+});
+
+test('bibliothèque : une ambiance vide est inerte', async () => {
+  const { actions } = await setup({}, true);
+  await fireEvent.press(screen.getByRole('button', { name: 'Toute la bibliothèque' }));
+  await fireEvent.press(await screen.findByLabelText('Forêt, N0 · vide'));
+  expect(actions.playAmbiance).not.toHaveBeenCalled();
 });

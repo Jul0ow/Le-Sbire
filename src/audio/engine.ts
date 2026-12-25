@@ -105,6 +105,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
   let token = 0;
   let controller: AbortController | null = null;
   let activeToken: number | null = null;
+  /** Action qui a commencé un fondu : jusqu'à sa fin, elle seule règle le volume. */
+  let fadingToken: number | null = null;
   let lastFailed: (() => Promise<void>) | null = null;
   let errorFromSync = false;
   let currentOffset = 0;
@@ -163,6 +165,9 @@ export function createEngine(deps: EngineDeps): EngineStore {
 
     async function doFade(deviceId: string, from: number, to: number, signal: AbortSignal) {
       if (from === to) return 'done';
+      fadingToken = token;
+      // Le téléphone ne dit pas où en est son fondu : interrompu, le volume est inconnu.
+      set({ lastSetVolume: null });
       const result = await deps.fade(
         from,
         to,
@@ -244,7 +249,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
           let silent = false;
           const from = external ?? get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
           // Déjà à 0 (ex. tap correctif juste après un autre) : pas de fondu, donc pas de silence ajouté.
-          if (playback?.isPlaying && get().volumeSupported && from > 0) {
+          // Musique sur un autre appareil : rien à baisser sur celui-ci.
+          if (playback?.isPlaying && playback.deviceId === deviceId && get().volumeSupported && from > 0) {
             silent = (await doFade(deviceId, from, 0, signal)) === 'done';
             if (stale()) return;
           }
@@ -363,26 +369,40 @@ export function createEngine(deps: EngineDeps): EngineStore {
       });
     };
 
-    const togglePause = (): Promise<void> =>
-      run(togglePause, async ({ stale }) => {
+    /** `launching` : la musique n'a peut-être pas encore démarré, et Spotify refuse alors la pause. */
+    const pause = (launching: boolean): Promise<void> =>
+      run(() => pause(launching), async ({ stale }) => {
         const deviceId = requireDevice();
-        if (get().isPlaying) {
+        try {
           await player.pause(deviceId);
-          if (stale()) return;
-          userPaused = true;
-          set({ isPlaying: false });
-          return;
+        } catch (e) {
+          const idle = e instanceof SpotifyError && e.kind === 'forbidden' && e.reason !== 'PREMIUM_REQUIRED';
+          if (!launching || !idle) throw e;
         }
+        if (stale()) return;
+        userPaused = true;
+        set({ isPlaying: false });
+      });
+
+    const resume = (): Promise<void> =>
+      run(resume, async ({ stale }) => {
+        const deviceId = requireDevice();
         await player.resume(deviceId);
         if (stale()) return;
         userPaused = false;
         set({ isPlaying: true });
-        // Une pause pendant un fondu a pu laisser un volume intermédiaire.
+        // Une pause pendant un fondu ou un lancement a pu laisser un volume intermédiaire.
+        const touched = get().currentAmbianceId || get().lastSetVolume !== null || fadingToken !== null;
         const target = effectiveVolume(get().master, currentOffset);
-        if (get().volumeSupported && get().currentAmbianceId && get().lastSetVolume !== target) {
+        if (get().volumeSupported && touched && get().lastSetVolume !== target) {
           await trySetVolume(deviceId, target);
         }
       });
+
+    const togglePause = (): Promise<void> => {
+      const { isPlaying, transition } = get();
+      return isPlaying || transition ? pause(!isPlaying) : resume();
+    };
 
     const setMaster = async (v: number): Promise<void> => {
       const master = clampPercent(v);
@@ -390,7 +410,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
       errorFromSync = false;
       set({ master, error: null });
       const { deviceId, volumeSupported } = get();
-      if (!deviceId || !volumeSupported) return;
+      // Pendant un fondu, reachTarget rattrape la nouvelle valeur à la fin.
+      if (!deviceId || !volumeSupported || (activeToken !== null && activeToken === fadingToken)) return;
       try {
         await trySetVolume(deviceId, effectiveVolume(master, currentOffset));
       } catch (e) {
@@ -405,17 +426,25 @@ export function createEngine(deps: EngineDeps): EngineStore {
       currentOffset = offset;
       // Pendant un fondu, reachTarget rattrape la nouvelle cible à la fin.
       if (!deviceId || !volumeSupported || activeToken !== null) return;
+      lastFailed = null;
+      errorFromSync = false;
+      set({ error: null });
       try {
         await trySetVolume(deviceId, effectiveVolume(master, offset));
       } catch (e) {
+        lastFailed = () => setOffset(id, offset);
         set({ error: toMessage(e) });
       }
     };
 
-    const moveTo = (deviceId: string): Promise<void> =>
+    /** `silent` : l'appareil est à 0, il faut aussi remonter son volume. */
+    const moveTo = (deviceId: string, silent: boolean): Promise<void> =>
       run(
-        () => moveTo(deviceId),
-        async () => player.transfer(deviceId),
+        () => moveTo(deviceId, silent),
+        async ({ stale }) => {
+          await player.transfer(deviceId);
+          if (silent && !stale()) await trySetVolume(deviceId, effectiveVolume(get().master, currentOffset));
+        },
       );
 
     const sync = async (): Promise<void> => {
@@ -485,13 +514,16 @@ export function createEngine(deps: EngineDeps): EngineStore {
       error: null,
       lastSetVolume: null,
       selectDevice(id: string, volume?: number | null) {
-        const { deviceId, isPlaying } = get();
+        const { deviceId, isPlaying, transition } = get();
         if (id === deviceId) return;
         // Nouvel appareil : capacités de volume et dernier volume envoyé inconnus.
         set({ deviceId: id, volumeSupported: true, lastSetVolume: null });
         // 0 : sans doute un fondu interrompu, on garde le volume général connu.
         if (volume) set({ master: clampPercent(volume - currentOffset) });
-        if (deviceId && isPlaying) void moveTo(id);
+        if (!deviceId) return;
+        // Un lancement en cours reprend sur le nouvel appareil.
+        if (transition) void playAmbiance(transition.to.id, transition.to.origin);
+        else if (isPlaying) void moveTo(id, volume === 0);
       },
       light: () => set({ currentOrigin: 'board' }),
       setOffset,

@@ -59,6 +59,12 @@ export function createSupabaseRepo(db: SupabaseClient): LibraryRepo {
       if (a.motif) row.motif = a.motif;
       return toAmbiance(check(await db.from('ambiances').upsert(row).select().single())!);
     },
+    async patchAmbiance({ id, volumeOffset, motif }) {
+      const row: Row = {};
+      if (volumeOffset !== undefined) row.volume_offset = volumeOffset;
+      if (motif !== undefined) row.motif = motif;
+      check(await db.from('ambiances').update(row).eq('id', id));
+    },
     async deleteAmbiance(id) {
       check(await db.from('ambiances').delete().eq('id', id));
     },

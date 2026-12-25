@@ -4,6 +4,7 @@ import type { TrackEntry } from '../../domain/types';
 import type { PlaybackState } from '../../spotify/player';
 import { SpotifyError } from '../../spotify/client';
 import type { FadeDeps, FadeOptions } from '../fader';
+import { withPhoneVolume } from '../phoneControl';
 import { ADOPT_SETTLE_MS, CONTINUE_BEFORE_END_MS, createEngine, FADE_MS, SYNC_MS, type EngineState } from '../engine';
 
 type Fade = (
@@ -626,5 +627,153 @@ describe('écran Grimoire', () => {
     expect(t.engine.getState().lastSetVolume).toBe(50);
     await t.engine.getState().setOffset(t.a.id, -10);
     expect(t.engine.getState().lastSetVolume).toBe(40);
+  });
+});
+
+describe('actions pendant un fondu ou un lancement', () => {
+  const flush = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  /** A joue à 50 depuis longtemps ; le prochain fondu reste en suspens. */
+  async function midFade() {
+    const t = await setup({ offsetB: 0 });
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    await s().setMaster(50);
+    await s().playAmbiance(t.a.id);
+    t.clock.now = ADOPT_SETTLE_MS + 1;
+    t.setState(playing(50));
+    let finish = () => {};
+    t.fade.mockImplementationOnce(async (_from, to, deps, o) => {
+      await new Promise<void>((r) => (finish = r));
+      if (o?.signal?.aborted) return 'aborted';
+      await deps.setVolume(to);
+      return 'done';
+    });
+    const launch = s().playAmbiance(t.b.id);
+    await flush();
+    t.log.length = 0;
+    return { ...t, s, launch, finish: () => finish() };
+  }
+
+  /** Même situation, le son sortant du téléphone : Android fait le fondu sans rien dire. */
+  async function midPhoneFade() {
+    const t = await setup({ offsetB: 0 });
+    const phone = {
+      step: 15,
+      stop: () => {},
+      getState: () => ({ step: phone.step, max: 30, fixed: false, playing: true, bluetooth: null, names: ['Tel'] }),
+      setStep: (n: number) => void (phone.step = n),
+      fadeTo: async (n: number) => {
+        phone.step = n;
+        return true;
+      },
+      cancelFade: () => phone.stop(),
+      nextTrack: () => {},
+    };
+    const device = { id: 'dev1', name: 'Tel', type: 'Smartphone', isActive: true, volumePercent: 100, supportsVolume: false };
+    const wrapped = withPhoneVolume({ ...t.player, getDevices: async () => [device] }, phone);
+    const engine = createEngine({ ...wrapped, repo: t.repo, rng: () => 0.5, now: () => t.clock.now, sleep: async () => {} });
+    const s = () => engine.getState();
+    s().selectDevice('dev1');
+    await s().setMaster(50);
+    await s().playAmbiance(t.a.id);
+    t.clock.now = ADOPT_SETTLE_MS + 1;
+    t.setState(playing(100));
+    const { fadeTo } = phone;
+    phone.fadeTo = () => {
+      phone.fadeTo = fadeTo;
+      phone.step = 8;
+      return new Promise((r) => (phone.stop = () => r(false)));
+    };
+    void s().playAmbiance(t.b.id);
+    await flush();
+    expect(phone.step).toBe(8);
+    return { ...t, s, phone };
+  }
+
+  it('téléphone : un fondu interrompu ne passe pas pour un réglage du volume', async () => {
+    const t = await midPhoneFade();
+    await t.s().playAmbiance(t.a.id);
+    expect(t.s().master).toBe(50);
+    expect(t.phone.step).toBe(15);
+  });
+
+  it('téléphone : la reprise rétablit le volume après une pause en plein fondu', async () => {
+    const t = await midPhoneFade();
+    await t.s().togglePause();
+    await t.s().togglePause();
+    expect(t.phone.step).toBe(15);
+  });
+
+  it('la pause arrête un lancement au lieu de relancer l’ancien morceau', async () => {
+    const t = await setup();
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    const launch = s().playAmbiance(t.a.id);
+    t.player.pause.mockRejectedValueOnce(new SpotifyError('Restriction violated', 403, 'forbidden'));
+    await s().togglePause();
+    await launch;
+    expect(t.player.pause).toHaveBeenCalled();
+    expect(t.player.resume).not.toHaveBeenCalled();
+    expect(s()).toMatchObject({ isPlaying: false, transition: null, error: null });
+  });
+
+  it('un vrai refus de pause reste une erreur, et réessayer refait une pause', async () => {
+    const t = await setup();
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    void s().playAmbiance(t.a.id);
+    t.player.pause.mockRejectedValueOnce(new SpotifyError('x', 0, 'network'));
+    await s().togglePause();
+    expect(s().error).toBe('Connexion perdue');
+    await s().retry();
+    expect(t.player.pause).toHaveBeenCalledTimes(2);
+    expect(t.player.resume).not.toHaveBeenCalled();
+  });
+
+  it('le volume général changé pendant un fondu s’applique à la fin, sans le couper', async () => {
+    const t = await midFade();
+    await t.s().setMaster(60);
+    expect(t.log).toEqual([]);
+    t.finish();
+    await t.launch;
+    expect(t.s()).toMatchObject({ master: 60, lastSetVolume: 60 });
+  });
+
+  it('changer d’appareil pendant un fondu y lance l’ambiance demandée', async () => {
+    const t = await midFade();
+    t.s().selectDevice('dev2', 40);
+    t.finish();
+    await flush();
+    await flush();
+    expect(t.player.transfer).not.toHaveBeenCalled();
+    expect(t.player.play).toHaveBeenLastCalledWith(expect.objectContaining({ deviceId: 'dev2' }));
+    expect(t.s()).toMatchObject({ currentAmbianceId: t.b.id, deviceId: 'dev2', lastSetVolume: 40 });
+  });
+
+  it('déplacer la musique vers un appareil à 0 remonte son volume', async () => {
+    const t = await setup();
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    await s().setMaster(50);
+    await s().playAmbiance(t.a.id);
+    t.log.length = 0;
+    s().selectDevice('dev2', 0);
+    await flush();
+    expect(t.log).toEqual(['transfer:dev2', 'vol:50']);
+  });
+
+  it('un volume relatif refusé peut être réessayé', async () => {
+    const t = await setup();
+    const s = () => t.engine.getState();
+    s().selectDevice('dev1');
+    await s().playAmbiance(t.a.id);
+    t.player.setVolume.mockRejectedValueOnce(new SpotifyError('x', 0, 'network'));
+    await s().setOffset(t.a.id, -10);
+    expect(s().error).toBe('Connexion perdue');
+    await s().retry();
+    expect(s()).toMatchObject({ error: null, lastSetVolume: 40 });
   });
 });

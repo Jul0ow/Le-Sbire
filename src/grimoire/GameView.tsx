@@ -109,13 +109,13 @@ export function GameView(p: GameViewProps) {
         )}
       </View>
 
-      {!game.device ? (
-        <View style={styles.error}>
-          <ErrorLine onPress={openDevices}>Aucun appareil Spotify actif — touche l’enceinte pour en choisir un</ErrorLine>
-        </View>
-      ) : p.error ? (
+      {p.error ? (
         <View style={styles.error}>
           <ErrorLine onPress={p.onRetry}>{`${p.error} — touche pour réessayer`}</ErrorLine>
+        </View>
+      ) : !game.device ? (
+        <View style={styles.error}>
+          <ErrorLine onPress={openDevices}>Aucun appareil Spotify actif — touche l’enceinte pour en choisir un</ErrorLine>
         </View>
       ) : null}
 
@@ -144,7 +144,7 @@ export function GameView(p: GameViewProps) {
       {sheet === 'devices' ? (
         <Sheet title="Appareil de lecture" bottomInset={insets.bottom} onClose={closeSheet}>
           {p.devices.length === 0 ? (
-            <Text style={styles.hint}>Ouvre Spotify sur l’appareil voulu, puis reviens ici.</Text>
+            <Text style={styles.hint}>{p.error ?? 'Ouvre Spotify sur l’appareil voulu, puis reviens ici.'}</Text>
           ) : null}
           {p.devices.map(({ id, name, kind }) => (
             <DeviceRow
