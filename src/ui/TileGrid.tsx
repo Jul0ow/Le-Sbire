@@ -4,20 +4,16 @@ import { spacing } from './theme';
 
 export type TileGridItem = TileProps & { key: string };
 
-/**
- * Grille à 2 colonnes ; une case vide complète la dernière ligne impaire.
- * `fill` : la grille occupe toute la hauteur offerte et les lignes se la partagent
- * (écran de jeu, jamais de défilement).
- */
-export function TileGrid({ tiles, fill }: { tiles: TileGridItem[]; fill?: boolean }) {
+/** Grille à 2 colonnes ; une case vide complète la dernière ligne impaire. */
+export function TileGrid({ tiles }: { tiles: TileGridItem[] }) {
   const rows: TileGridItem[][] = [];
   for (let i = 0; i < tiles.length; i += 2) rows.push(tiles.slice(i, i + 2));
   return (
-    <View style={[styles.grid, fill && styles.fill]}>
+    <View style={styles.grid}>
       {rows.map((row) => (
-        <View key={row[0].key} style={[styles.row, fill && styles.fill]}>
+        <View key={row[0].key} style={styles.row}>
           {row.map(({ key, ...props }) => (
-            <Tile key={key} {...props} compact={fill} />
+            <Tile key={key} {...props} />
           ))}
           {row.length === 1 ? <View style={styles.spacer} /> : null}
         </View>
@@ -30,5 +26,4 @@ const styles = StyleSheet.create({
   grid: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   spacer: { flex: 1 },
-  fill: { flex: 1 },
 });
