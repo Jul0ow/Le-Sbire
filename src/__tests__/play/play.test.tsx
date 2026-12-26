@@ -1,17 +1,15 @@
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('@/data/supabase', () => ({ supabase: {} }));
-jest.mock('@/spotify/player', () => ({
-  getDevices: jest.fn().mockResolvedValue([{ id: 'dev1', name: 'Salon', type: 'Speaker', isActive: true }]),
-}));
 jest.mock('@/spotify/tokenStore', () => ({
   prefs: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined) },
 }));
 
-import { StyleSheet } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createStore } from 'zustand/vanilla';
+import { SpotifyError } from '@/spotify/client';
 import { EngineProvider, type EngineState, type EngineStore } from '@/audio/engine';
 import { createMemoryRepo } from '@/data/memoryRepo';
 import { renderWithProviders } from '@/test-utils/renderWithProviders';
@@ -19,6 +17,12 @@ import Play from '../../../app/play/index';
 
 function mockEngine(patch: Partial<EngineState> = {}) {
   const actions = {
+    listDevices: jest.fn().mockResolvedValue([
+      { id: 'dev1', name: 'Salon', type: 'Speaker', isActive: true, volumePercent: 35, supportsVolume: true },
+      { id: 'dev2', name: 'HD1910', type: 'Smartphone', isActive: false, volumePercent: 27, supportsVolume: true },
+    ]),
+    light: jest.fn(),
+    setOffset: jest.fn().mockResolvedValue(undefined),
     selectDevice: jest.fn(),
     setMaster: jest.fn().mockResolvedValue(undefined),
     playAmbiance: jest.fn().mockResolvedValue(undefined),
@@ -31,6 +35,8 @@ function mockEngine(patch: Partial<EngineState> = {}) {
     deviceId: 'dev1',
     master: 50,
     currentAmbianceId: null,
+    currentOrigin: 'board',
+    transition: null,
     currentTrackUri: null,
     isPlaying: false,
     volumeSupported: true,
@@ -74,85 +80,130 @@ async function setup(patch: Partial<EngineState> = {}, emptyFirst = false) {
     </EngineProvider>,
     { repo },
   );
-  return { ids, actions, engine };
+  await waitFor(() => screen.getByTestId('game-area'));
+  await fireEvent(screen.getByTestId('game-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 580 } } });
+  await screen.findByLabelText(/^Forêt, N4 · 1 morceau/);
+  return { ids, actions, engine, repo };
 }
 
-test('tapping a tile calls playAmbiance with its ambianceId', async () => {
+const tile = (n: number) => screen.getByLabelText(new RegExp(`^Forêt, .*N${n}|^Forêt, (en fondu|en pause)`));
+const lit = () =>
+  screen.getAllByRole('button').filter((b) => b.props.accessibilityState?.selected).map((b) => b.props.accessibilityLabel);
+
+test('le tableau actif donne le titre et les tuiles, avec la gravure du lieu', async () => {
+  await setup();
+  expect(screen.getByText('Tab')).toBeTruthy();
+  expect(screen.getAllByLabelText(/^Forêt, N\d · 1 morceau/)).toHaveLength(5);
+});
+
+test('toucher une tuile lance son ambiance', async () => {
   const { ids, actions } = await setup();
-  await fireEvent.press(await screen.findByLabelText('Forêt › N2'));
-  expect(actions.playAmbiance).toHaveBeenCalledWith(ids[2]);
+  await fireEvent.press(tile(2));
+  expect(actions.playAmbiance).toHaveBeenCalledWith(ids[2], 'board');
 });
 
-test('active tile highlighted', async () => {
-  const { ids, engine } = await setup();
-  const tile = await screen.findByLabelText('Forêt › N1');
-  expect(tile.props.accessibilityState.selected).toBe(false);
-  await act(async () => engine.setState({ currentAmbianceId: ids[1] }));
-  expect(screen.getByLabelText('Forêt › N1').props.accessibilityState.selected).toBe(true);
-  expect(screen.getByLabelText('Forêt › N0').props.accessibilityState.selected).toBe(false);
+test('fondu puis lecture : une seule tuile allumée', async () => {
+  const { ids, engine } = await setup({ isPlaying: true });
+  const to = { id: ids[1], origin: 'board' as const };
+  await act(async () => engine.setState({ transition: { from: null, to } }));
+  expect(screen.getByLabelText('Forêt, en fondu…')).toBeTruthy();
+  await act(async () => engine.setState({ transition: null, currentAmbianceId: ids[1] }));
+  expect(lit()).toEqual(['Forêt, N1 · 1 morceau']);
+  expect(screen.getByText('Titre1')).toBeTruthy();
 });
 
-test('empty tile is inert', async () => {
-  const { actions } = await setup({}, true);
-  await waitFor(() => expect(screen.getAllByText('vide')).toHaveLength(1));
-  await fireEvent.press(screen.getByLabelText('Forêt › N0'));
+test('une ambiance lancée de la bibliothèque n’allume aucune tuile ; toucher sa tuile l’allume', async () => {
+  const { ids, engine, actions } = await setup({ isPlaying: true });
+  await act(async () => engine.setState({ currentAmbianceId: ids[1], currentOrigin: 'library' }));
+  expect(lit()).toEqual([]);
+  await fireEvent.press(tile(1));
+  expect(actions.light).toHaveBeenCalled();
   expect(actions.playAmbiance).not.toHaveBeenCalled();
 });
 
-test('error line shows and retry calls engine.retry', async () => {
+test('bibliothèque : lance avec sa propre origine', async () => {
+  const { ids, actions } = await setup();
+  await fireEvent.press(screen.getByRole('button', { name: 'Toute la bibliothèque' }));
+  await fireEvent.press(await screen.findByLabelText(/^Forêt, N3/));
+  expect(actions.playAmbiance).toHaveBeenCalledWith(ids[3], 'library');
+});
+
+test('une ambiance vide est inerte', async () => {
+  const { actions } = await setup({}, true);
+  await fireEvent.press(screen.getByLabelText('Forêt, N0 · vide'));
+  expect(actions.playAmbiance).not.toHaveBeenCalled();
+});
+
+test('l’erreur s’affiche, la toucher réessaie', async () => {
   const { actions } = await setup({ error: 'Quota Spotify dépassé' });
-  expect(await screen.findByText('Quota Spotify dépassé')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Réessayer'));
+  await fireEvent.press(await screen.findByText(/Quota Spotify dépassé/));
   expect(actions.retry).toHaveBeenCalled();
 });
 
-test('fallback library plays and closes', async () => {
-  const { ids, actions } = await setup();
-  await fireEvent.press(await screen.findByLabelText('Toute la bibliothèque'));
-  expect(await screen.findByText('Forêt')).toBeTruthy();
-  await fireEvent.press(await screen.findByLabelText('Jouer Forêt › N3'));
-  expect(actions.playAmbiance).toHaveBeenCalledWith(ids[3]);
-  await waitFor(() => expect(screen.queryByLabelText('Jouer Forêt › N3')).toBeNull());
-});
-
-test('device sheet shown when no device selected', async () => {
+test('reprend l’appareil actif avec son volume', async () => {
   const { actions } = await setup({ deviceId: null });
-  await fireEvent.press(await screen.findByLabelText('Appareil Salon'));
-  await fireEvent.press(screen.getByLabelText('Commencer'));
-  await waitFor(() => expect(actions.selectDevice).toHaveBeenCalledWith('dev1'));
-  expect(actions.setMaster).toHaveBeenCalledWith(50);
+  await waitFor(() => expect(actions.selectDevice).toHaveBeenCalledWith('dev1', 35));
 });
 
-test('play screen does not scroll: tiles share the space above the bar', async () => {
-  await setup();
-  await screen.findByLabelText('Forêt › N4');
-  // Aucun conteneur défilant (RCTScrollView) dans l'arbre rendu.
-  expect(JSON.stringify(screen.toJSON())).not.toContain('RCTScrollView');
-  // La grille se partage la hauteur : lignes en flex.
-  const tile = screen.getByLabelText('Forêt › N0');
-  expect(StyleSheet.flatten(tile.props.style).minHeight).toBe(0);
+test('changer d’appareil', async () => {
+  const { actions } = await setup();
+  await fireEvent.press(await screen.findByLabelText('Appareil de lecture : Salon. Changer'));
+  await fireEvent.press(await screen.findByText('HD1910'));
+  expect(actions.selectDevice).toHaveBeenCalledWith('dev2', 27);
 });
 
-test('device sheet reopened with a device selected is dismissable and names the device', async () => {
-  const { actions } = await setup({ error: 'Aucun appareil Spotify actif' });
-  await fireEvent.press(await screen.findByLabelText('Choisir un appareil'));
-  expect(await screen.findByText('Appareil choisi : Salon')).toBeTruthy();
+test('appui long : volume relatif entendu tout de suite, enregistré à la fermeture', async () => {
+  const { ids, actions, repo } = await setup();
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  expect(actions.setOffset).toHaveBeenCalledWith(ids[0], 5);
+  expect((await repo.listAmbiances())[0].volumeOffset).toBe(0);
   await fireEvent.press(screen.getByLabelText('Fermer'));
-  await waitFor(() => expect(screen.queryByLabelText('Commencer')).toBeNull());
-  expect(actions.selectDevice).not.toHaveBeenCalled();
+  await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
 });
 
-test('first device sheet (no device yet) cannot be dismissed', async () => {
-  await setup({ deviceId: null });
-  expect(await screen.findByLabelText('Commencer')).toBeTruthy();
-  expect(screen.queryByLabelText('Fermer')).toBeNull();
+test('fermer la feuille sans rien changer n’enregistre rien', async () => {
+  const { repo } = await setup();
+  const writes = [jest.spyOn(repo, 'patchAmbiance'), jest.spyOn(repo, 'saveAmbiance')];
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  writes.forEach((w) => expect(w).not.toHaveBeenCalled());
 });
 
-test('fallback library: empty ambiance is greyed and inert', async () => {
+test('le volume relatif n’écrase pas un renommage fait sur le PC', async () => {
+  const { ids, repo } = await setup();
+  const a = (await repo.listAmbiances())[0];
+  await repo.saveAmbiance({ ...a, place: 'Forêt noire' });
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await waitFor(async () =>
+    expect((await repo.listAmbiances())[0]).toMatchObject({ id: ids[0], place: 'Forêt noire', volumeOffset: 5 }),
+  );
+});
+
+test('un volume relatif non enregistré est renvoyé quand on touche l’erreur', async () => {
+  const { repo } = await setup();
+  jest.spyOn(repo, 'patchAmbiance').mockRejectedValueOnce(new Error('réseau'));
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await fireEvent.press(await screen.findByText(/Volume relatif non enregistré/));
+  await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
+  await waitFor(() => expect(screen.queryByText(/Volume relatif non enregistré/)).toBeNull());
+});
+
+test('sans réseau à l’ouverture, dit la vraie cause plutôt que « aucun appareil »', async () => {
+  const listDevices = jest.fn().mockRejectedValue(new SpotifyError('x', 0, 'network'));
+  await setup({ deviceId: null, listDevices });
+  await fireEvent.press(await screen.findByText(/Connexion perdue — touche pour réessayer/));
+  expect(screen.queryByText(/Aucun appareil Spotify actif/)).toBeNull();
+  expect(listDevices).toHaveBeenCalledTimes(2);
+});
+
+test('bibliothèque : une ambiance vide est inerte', async () => {
   const { actions } = await setup({}, true);
-  await fireEvent.press(await screen.findByLabelText('Toute la bibliothèque'));
-  const item = await screen.findByLabelText('Jouer Forêt › N0');
-  await waitFor(() => expect(screen.getByLabelText('Jouer Forêt › N0').props.accessibilityState.disabled).toBe(true));
-  await fireEvent.press(item);
+  await fireEvent.press(screen.getByRole('button', { name: 'Toute la bibliothèque' }));
+  await fireEvent.press(await screen.findByLabelText('Forêt, N0 · vide'));
   expect(actions.playAmbiance).not.toHaveBeenCalled();
 });

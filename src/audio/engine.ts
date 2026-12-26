@@ -7,13 +7,14 @@ import { effectiveVolume } from '../domain/volume';
 import { SpotifyError } from '../spotify/client';
 import { describeSpotifyError } from '../spotify/errors';
 import * as spotifyPlayer from '../spotify/player';
-import { FADE_MS, fade as realFade } from './fader';
+import { FADE_MS, type fade as realFade } from './fader';
+import { withPhoneVolume } from './phoneControl';
 
 export { FADE_MS };
 
 export type EnginePlayer = Pick<
   typeof spotifyPlayer,
-  'getState' | 'play' | 'pause' | 'resume' | 'next' | 'setVolume'
+  'getDevices' | 'getState' | 'play' | 'pause' | 'resume' | 'next' | 'setVolume' | 'transfer'
 >;
 
 export type EngineDeps = {
@@ -25,18 +26,31 @@ export type EngineDeps = {
   sleep?: (ms: number) => Promise<void>;
 };
 
+/** D'où une ambiance a été lancée : seul le tableau allume une tuile. */
+export type Origin = 'board' | 'library';
+export type Launch = { id: string; origin: Origin };
+
 export type EngineState = {
   deviceId: string | null;
   master: number;
   currentAmbianceId: string | null;
+  currentOrigin: Origin;
+  /** Changement d'ambiance en cours, du toucher à la fin du fondu. */
+  transition: { from: Launch | null; to: Launch } | null;
   currentTrackUri: string | null;
   isPlaying: boolean;
   volumeSupported: boolean;
   error: string | null;
   lastSetVolume: number | null;
-  selectDevice(id: string): void;
+  /** `volume` : volume réel de l'appareil, adopté comme volume général pour ne pas le faire sauter. */
+  selectDevice(id: string, volume?: number | null): void;
   setMaster(v: number): Promise<void>;
-  playAmbiance(id: string): Promise<void>;
+  playAmbiance(id: string, origin?: Origin): Promise<void>;
+  /** Toucher sa tuile allume une ambiance venue de la bibliothèque. */
+  light(): void;
+  /** Volume relatif réglé pendant la séance : s'entend tout de suite si l'ambiance joue. */
+  setOffset(id: string, offset: number): Promise<void>;
+  listDevices(): Promise<spotifyPlayer.Device[]>;
   next(): Promise<void>;
   togglePause(): Promise<void>;
   sync(): Promise<void>;
@@ -91,6 +105,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
   let token = 0;
   let controller: AbortController | null = null;
   let activeToken: number | null = null;
+  /** Action qui a commencé un fondu : jusqu'à sa fin, elle seule règle le volume. */
+  let fadingToken: number | null = null;
   let lastFailed: (() => Promise<void>) | null = null;
   let errorFromSync = false;
   let currentOffset = 0;
@@ -149,11 +165,14 @@ export function createEngine(deps: EngineDeps): EngineStore {
 
     async function doFade(deviceId: string, from: number, to: number, signal: AbortSignal) {
       if (from === to) return 'done';
+      fadingToken = token;
+      // Le téléphone ne dit pas où en est son fondu : interrompu, le volume est inconnu.
+      set({ lastSetVolume: null });
       const result = await deps.fade(
         from,
         to,
-        { setVolume: (p) => setVol(deviceId, p), sleep },
-        { signal },
+        { setVolume: (p) => setVol(deviceId, p), sleep, now: deps.now },
+        { signal, deviceId },
       );
       if (result === 'unsupported') set({ volumeSupported: false });
       return result;
@@ -185,7 +204,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
       activeToken = t;
       lastFailed = null;
       errorFromSync = false;
-      set({ error: null });
+      set({ error: null, transition: null });
       const stale = () => t !== token;
       try {
         await body({ signal: ctl.signal, stale });
@@ -197,13 +216,16 @@ export function createEngine(deps: EngineDeps): EngineStore {
         }
       } finally {
         if (activeToken === t) activeToken = null;
+        if (!stale() && get().transition) set({ transition: null });
       }
     }
 
-    const playAmbiance = (id: string): Promise<void> =>
+    const playAmbiance = (id: string, origin: Origin = 'board'): Promise<void> =>
       run(
-        () => playAmbiance(id),
+        () => playAmbiance(id, origin),
         async ({ signal, stale }) => {
+          const { currentAmbianceId: previous, currentOrigin } = get();
+          set({ transition: { from: previous ? { id: previous, origin: currentOrigin } : null, to: { id, origin } } });
           const deviceId = requireDevice();
           const [uris, offset] = await freshList(id);
           if (stale()) return;
@@ -214,7 +236,7 @@ export function createEngine(deps: EngineDeps): EngineStore {
 
           // Volume changé hors de l'app (bouton physique, autre client) : on l'adopte.
           const { lastSetVolume } = get();
-          const external = playback?.volumePercent ?? null;
+          const external = playback?.deviceId === deviceId ? playback.volumePercent : null;
           if (
             external !== null &&
             lastSetVolume !== null &&
@@ -227,7 +249,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
           let silent = false;
           const from = external ?? get().lastSetVolume ?? effectiveVolume(get().master, currentOffset);
           // Déjà à 0 (ex. tap correctif juste après un autre) : pas de fondu, donc pas de silence ajouté.
-          if (playback?.isPlaying && get().volumeSupported && from > 0) {
+          // Musique sur un autre appareil : rien à baisser sur celui-ci.
+          if (playback?.isPlaying && playback.deviceId === deviceId && get().volumeSupported && from > 0) {
             silent = (await doFade(deviceId, from, 0, signal)) === 'done';
             if (stale()) return;
           }
@@ -239,10 +262,11 @@ export function createEngine(deps: EngineDeps): EngineStore {
           await player.play({ deviceId, uris });
           if (stale()) return;
           started(id, uris, offset);
+          set({ currentOrigin: origin });
 
           if (get().volumeSupported) {
             const r = await doFade(deviceId, 0, effectiveVolume(get().master, offset), signal);
-            if (r === 'done' && !stale()) await reachTarget(deviceId, offset);
+            if (r === 'done' && !stale()) await reachTarget(deviceId, currentOffset);
           }
         },
       );
@@ -345,26 +369,40 @@ export function createEngine(deps: EngineDeps): EngineStore {
       });
     };
 
-    const togglePause = (): Promise<void> =>
-      run(togglePause, async ({ stale }) => {
+    /** `launching` : la musique n'a peut-être pas encore démarré, et Spotify refuse alors la pause. */
+    const pause = (launching: boolean): Promise<void> =>
+      run(() => pause(launching), async ({ stale }) => {
         const deviceId = requireDevice();
-        if (get().isPlaying) {
+        try {
           await player.pause(deviceId);
-          if (stale()) return;
-          userPaused = true;
-          set({ isPlaying: false });
-          return;
+        } catch (e) {
+          const idle = e instanceof SpotifyError && e.kind === 'forbidden' && e.reason !== 'PREMIUM_REQUIRED';
+          if (!launching || !idle) throw e;
         }
+        if (stale()) return;
+        userPaused = true;
+        set({ isPlaying: false });
+      });
+
+    const resume = (): Promise<void> =>
+      run(resume, async ({ stale }) => {
+        const deviceId = requireDevice();
         await player.resume(deviceId);
         if (stale()) return;
         userPaused = false;
         set({ isPlaying: true });
-        // Une pause pendant un fondu a pu laisser un volume intermédiaire.
+        // Une pause pendant un fondu ou un lancement a pu laisser un volume intermédiaire.
+        const touched = get().currentAmbianceId || get().lastSetVolume !== null || fadingToken !== null;
         const target = effectiveVolume(get().master, currentOffset);
-        if (get().volumeSupported && get().currentAmbianceId && get().lastSetVolume !== target) {
+        if (get().volumeSupported && touched && get().lastSetVolume !== target) {
           await trySetVolume(deviceId, target);
         }
       });
+
+    const togglePause = (): Promise<void> => {
+      const { isPlaying, transition } = get();
+      return isPlaying || transition ? pause(!isPlaying) : resume();
+    };
 
     const setMaster = async (v: number): Promise<void> => {
       const master = clampPercent(v);
@@ -372,7 +410,8 @@ export function createEngine(deps: EngineDeps): EngineStore {
       errorFromSync = false;
       set({ master, error: null });
       const { deviceId, volumeSupported } = get();
-      if (!deviceId || !volumeSupported) return;
+      // Pendant un fondu, reachTarget rattrape la nouvelle valeur à la fin.
+      if (!deviceId || !volumeSupported || (activeToken !== null && activeToken === fadingToken)) return;
       try {
         await trySetVolume(deviceId, effectiveVolume(master, currentOffset));
       } catch (e) {
@@ -380,6 +419,33 @@ export function createEngine(deps: EngineDeps): EngineStore {
         set({ error: toMessage(e) });
       }
     };
+
+    const setOffset = async (id: string, offset: number): Promise<void> => {
+      const { deviceId, volumeSupported, currentAmbianceId, master } = get();
+      if (id !== currentAmbianceId) return;
+      currentOffset = offset;
+      // Pendant un fondu, reachTarget rattrape la nouvelle cible à la fin.
+      if (!deviceId || !volumeSupported || activeToken !== null) return;
+      lastFailed = null;
+      errorFromSync = false;
+      set({ error: null });
+      try {
+        await trySetVolume(deviceId, effectiveVolume(master, offset));
+      } catch (e) {
+        lastFailed = () => setOffset(id, offset);
+        set({ error: toMessage(e) });
+      }
+    };
+
+    /** `silent` : l'appareil est à 0, il faut aussi remonter son volume. */
+    const moveTo = (deviceId: string, silent: boolean): Promise<void> =>
+      run(
+        () => moveTo(deviceId, silent),
+        async ({ stale }) => {
+          await player.transfer(deviceId);
+          if (silent && !stale()) await trySetVolume(deviceId, effectiveVolume(get().master, currentOffset));
+        },
+      );
 
     const sync = async (): Promise<void> => {
       if (!get().deviceId || activeToken !== null) return;
@@ -440,16 +506,28 @@ export function createEngine(deps: EngineDeps): EngineStore {
       deviceId: null,
       master: DEFAULT_MASTER,
       currentAmbianceId: null,
+      currentOrigin: 'board',
+      transition: null,
       currentTrackUri: null,
       isPlaying: false,
       volumeSupported: true,
       error: null,
       lastSetVolume: null,
-      selectDevice(id: string) {
-        if (id === get().deviceId) return;
+      selectDevice(id: string, volume?: number | null) {
+        const { deviceId, isPlaying, transition } = get();
+        if (id === deviceId) return;
         // Nouvel appareil : capacités de volume et dernier volume envoyé inconnus.
         set({ deviceId: id, volumeSupported: true, lastSetVolume: null });
+        // 0 : sans doute un fondu interrompu, on garde le volume général connu.
+        if (volume) set({ master: clampPercent(volume - currentOffset) });
+        if (!deviceId) return;
+        // Un lancement en cours reprend sur le nouvel appareil.
+        if (transition) void playAmbiance(transition.to.id, transition.to.origin);
+        else if (isPlaying) void moveTo(id, volume === 0);
       },
+      light: () => set({ currentOrigin: 'board' }),
+      setOffset,
+      listDevices: () => player.getDevices(),
       setMaster,
       playAmbiance,
       next,
@@ -473,11 +551,13 @@ export function getEngine(): EngineStore {
   /* eslint-disable @typescript-eslint/no-require-imports -- chargement paresseux voulu (voir ci-dessus) */
   const { supabase } = require('../data/supabase') as typeof import('../data/supabase');
   const { createSupabaseRepo } = require('../data/supabaseRepo') as typeof import('../data/supabaseRepo');
+  const { phoneVolume } = require('../../modules/phone-volume') as typeof import('../../modules/phone-volume');
   /* eslint-enable @typescript-eslint/no-require-imports */
+  const { player, fade } = withPhoneVolume(spotifyPlayer, phoneVolume);
   return (defaultEngine = createEngine({
-    player: spotifyPlayer,
+    player,
     repo: createSupabaseRepo(supabase),
-    fade: realFade,
+    fade,
     rng: Math.random,
     now: Date.now,
   }));

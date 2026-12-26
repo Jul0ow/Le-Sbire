@@ -19,11 +19,11 @@ function makeDeps() {
 }
 
 describe('fade', () => {
-  it('10 steps from 60 to 0 end exactly at 0', async () => {
+  it('8 steps from 60 to 0 end exactly at 0', async () => {
     const { volumes, deps } = makeDeps();
     const result = await fade(60, 0, deps);
     expect(result).toBe('done');
-    expect(volumes).toEqual([54, 48, 42, 36, 30, 24, 18, 12, 6, 0]);
+    expect(volumes).toEqual([53, 45, 38, 30, 23, 15, 8, 0]);
   });
 
   it('waits durationMs/steps between steps', async () => {
@@ -32,7 +32,7 @@ describe('fade', () => {
     expect(sleeps).toEqual([250, 250, 250, 250]);
     const d = makeDeps();
     await fade(60, 0, d.deps);
-    expect(d.sleeps).toEqual(Array(10).fill(250));
+    expect(d.sleeps).toEqual(Array(8).fill(156.25));
   });
 
   it('volume refused', async () => {
@@ -69,7 +69,7 @@ describe('fade', () => {
       sleep: async () => {},
     };
     expect(await fade(60, 0, deps, { signal: ctrl.signal })).toBe('aborted');
-    expect(volumes).toEqual([54, 48, 42]);
+    expect(volumes).toEqual([53, 45, 38]);
   });
 
   it('already aborted makes no calls', async () => {
@@ -100,6 +100,23 @@ describe('fade', () => {
       },
     };
     expect(await fade(60, 0, deps, { signal: ctrl.signal })).toBe('aborted');
-    expect(volumes).toEqual([54, 48]);
+    expect(volumes).toEqual([53, 45]);
+  });
+
+  it('appareil lent : paliers sautés, durée tenue, valeur finale atteinte', async () => {
+    let clock = 0;
+    const volumes: number[] = [];
+    const deps = {
+      now: () => clock,
+      sleep: async (ms: number) => void (clock += ms),
+      setVolume: async (p: number) => {
+        clock += 400;
+        volumes.push(p);
+      },
+    };
+    expect(await fade(60, 0, deps)).toBe('done');
+    expect(volumes.length).toBeLessThan(8);
+    expect(volumes.at(-1)).toBe(0);
+    expect(clock).toBeLessThan(1250 + 2 * 400);
   });
 });

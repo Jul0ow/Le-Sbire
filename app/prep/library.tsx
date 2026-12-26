@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
   useAmbiances,
@@ -9,10 +8,13 @@ import {
   useSaveAmbiance,
 } from '@/data/queries';
 import type { Ambiance } from '@/domain/types';
+import type { MotifId } from '@/grimoire/types';
+import { GravurePicker } from '@/prep/GravurePicker';
+import { GravureThumb } from '@/prep/GravureThumb';
 import { Button } from '@/ui/Button';
 import { ConfirmBar } from '@/ui/ConfirmBar';
 import { ScreenShell } from '@/ui/ScreenShell';
-import { AMBIANCE_COLORS, AMBIANCE_ICONS, colors, spacing } from '@/ui/theme';
+import { colors, spacing } from '@/ui/theme';
 import { useKeptCounts } from '@/data/useKeptCounts';
 
 type Pending =
@@ -21,52 +23,24 @@ type Pending =
 
 const name = (a: Ambiance) => `${a.place} ${a.nuance}`;
 
-function Picker({ onPick, color, icon }: { onPick: (p: { color?: string; icon?: string }) => void; color: string; icon: string }) {
-  return (
-    <>
-      <View style={styles.wrap}>
-        {AMBIANCE_COLORS.map((c) => (
-          <Pressable
-            key={c}
-            accessibilityRole="button"
-            accessibilityLabel={`Couleur ${c}`}
-            onPress={() => onPick({ color: c })}
-            style={[styles.swatch, { backgroundColor: c }, c === color && styles.selected]}
-          />
-        ))}
-      </View>
-      <View style={styles.wrap}>
-        {AMBIANCE_ICONS.map((i) => (
-          <Pressable
-            key={i}
-            accessibilityRole="button"
-            accessibilityLabel={`Icône ${i}`}
-            onPress={() => onPick({ icon: i })}
-            style={[styles.iconBtn, i === icon && styles.selected]}
-          >
-            <MaterialCommunityIcons name={i} size={22} color={colors.text} />
-          </Pressable>
-        ))}
-      </View>
-    </>
-  );
-}
+/** Encore obligatoires dans la base ; la gravure les a remplacés à l'écran. */
+const UNUSED_LOOK = { color: colors.border, icon: 'tree' };
 
 function CreateForm() {
   const save = useSaveAmbiance();
   const [place, setPlace] = useState('');
   const [nuance, setNuance] = useState('');
-  const [color, setColor] = useState(AMBIANCE_COLORS[0]);
-  const [icon, setIcon] = useState<string>(AMBIANCE_ICONS[0]);
+  const [motif, setMotif] = useState<MotifId | null>(null);
   const valid = place.trim() !== '' && nuance.trim() !== '';
 
   const create = () => {
     save.mutate(
-      { place: place.trim(), nuance: nuance.trim(), color, icon, volumeOffset: 0 },
+      { place: place.trim(), nuance: nuance.trim(), motif, volumeOffset: 0, ...UNUSED_LOOK },
       {
         onSuccess: () => {
           setPlace('');
           setNuance('');
+          setMotif(null);
         },
       },
     );
@@ -89,14 +63,8 @@ function CreateForm() {
         onChangeText={setNuance}
         style={styles.input}
       />
-      <Picker
-        color={color}
-        icon={icon}
-        onPick={(p) => {
-          if (p.color) setColor(p.color);
-          if (p.icon) setIcon(p.icon);
-        }}
-      />
+      <GravurePicker place={place} nuance={nuance} motif={motif} onPick={setMotif} />
+      {save.isError ? <Text style={styles.error}>Création impossible, réessaie</Text> : null}
       <Button title="Créer" variant="primary" disabled={!valid} onPress={create} />
     </View>
   );
@@ -128,11 +96,7 @@ function AmbianceRow({
           onPress={() => router.push(`/prep/ambiance/${ambiance.id}` as never)}
           style={styles.rowMain}
         >
-          <MaterialCommunityIcons
-            name={ambiance.icon as never}
-            size={24}
-            color={ambiance.color}
-          />
+          <GravureThumb ambiance={ambiance} size={40} />
           <Text style={styles.nuance}>{ambiance.nuance}</Text>
           <Text style={styles.count}>{kept === 1 ? '1 morceau' : `${kept} morceaux`}</Text>
           {kept === 0 ? <Text style={styles.badge}>vide</Text> : null}
@@ -208,7 +172,7 @@ export default function Library() {
       <CreateForm />
       {groups.map((g) => (
         <View key={g.place} style={styles.card}>
-          <Text style={styles.heading}>{g.place}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{g.place}</Text>
           {g.list.map((a) => (
             <View key={a.id}>
               <AmbianceRow
@@ -278,17 +242,7 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: 'transparent' },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  selected: { borderColor: colors.text },
+  error: { color: colors.danger },
   row: { gap: spacing.sm, paddingVertical: spacing.sm },
   rowHead: { flexDirection: 'row' },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },

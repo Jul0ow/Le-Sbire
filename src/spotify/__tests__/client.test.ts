@@ -61,6 +61,13 @@ describe('spotifyFetch', () => {
     await expect(spotifyFetch('/me/player')).resolves.toBeNull();
   });
 
+  it('une commande acceptée réussit même si Spotify répond un texte qui n’est pas du JSON', async () => {
+    fetchMock.mockResolvedValue({ ...res(200), text: async () => 'AAABkXyZ_q' } as unknown as Response);
+    await expect(spotifyFetch('/me/player/pause', { method: 'PUT' })).resolves.toBeNull();
+    // Une lecture illisible reste une erreur.
+    await expect(spotifyFetch('/me/player')).rejects.toThrow(SyntaxError);
+  });
+
   it('refreshes on 401 once', async () => {
     fetchMock.mockResolvedValueOnce(res(401, { error: { status: 401 } })).mockResolvedValueOnce(res(200, { ok: 1 }));
     await expect(spotifyFetch('/me/player')).resolves.toEqual({ ok: 1 });

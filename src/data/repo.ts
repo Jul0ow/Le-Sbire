@@ -1,8 +1,12 @@
 import type { Ambiance, Board, Tile, TrackEntry } from '../domain/types';
 
+export type AmbiancePatch = Pick<Ambiance, 'id'> & Partial<Pick<Ambiance, 'volumeOffset' | 'motif'>>;
+
 export interface LibraryRepo {
   listAmbiances(): Promise<Ambiance[]>;
   saveAmbiance(a: Omit<Ambiance, 'id'> & { id?: string }): Promise<Ambiance>;
+  /** Ne touche que les champs donnés : le reste a pu changer sur un autre appareil. */
+  patchAmbiance(a: AmbiancePatch): Promise<void>;
   deleteAmbiance(id: string): Promise<void>;
   mergeAmbiances(sourceId: string, targetId: string): Promise<void>;
   listEntries(ambianceId: string): Promise<TrackEntry[]>;

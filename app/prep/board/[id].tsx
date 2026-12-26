@@ -4,9 +4,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { useAmbiances, useBoards, useSaveTiles, useTiles } from '@/data/queries';
 import { useKeptCounts } from '@/data/useKeptCounts';
 import type { Ambiance } from '@/domain/types';
+import { ambianceView } from '@/play/ambianceView';
+import { BoardPreview } from '@/prep/BoardPreview';
+import { GravureThumb } from '@/prep/GravureThumb';
 import { Button } from '@/ui/Button';
 import { ScreenShell } from '@/ui/ScreenShell';
-import { TileGrid } from '@/ui/TileGrid';
 import { colors, spacing } from '@/ui/theme';
 
 const MIN = 5;
@@ -80,16 +82,9 @@ function BoardForm({ boardId, initialRows }: { boardId: string; initialRows: Row
     );
   };
 
-  const preview = selected.map((r) => {
-    const a = byId(r.ambianceId) as Ambiance;
-    return {
-      key: a.id,
-      color: a.color,
-      icon: a.icon,
-      label: r.label.trim() || defaultLabel(a),
-      empty: (counts[a.id] ?? 0) === 0,
-    };
-  });
+  const preview = selected.map((r) =>
+    ambianceView(byId(r.ambianceId) as Ambiance, counts[r.ambianceId], r.label.trim()),
+  );
 
   return (
     <ScreenShell title={board ? `Tableau : ${board.name}` : 'Tableau'}>
@@ -106,7 +101,7 @@ function BoardForm({ boardId, initialRows }: { boardId: string; initialRows: Row
               onPress={() => toggle(a.id)}
               style={[styles.chip, on && styles.chipOn]}
             >
-              <View style={[styles.dot, { backgroundColor: a.color }]} />
+              <GravureThumb ambiance={a} />
               <Text style={styles.text}>{defaultLabel(a)}</Text>
             </Pressable>
           );
@@ -147,7 +142,7 @@ function BoardForm({ boardId, initialRows }: { boardId: string; initialRows: Row
       })}
 
       <Text style={styles.section}>Aperçu</Text>
-      <TileGrid tiles={preview} />
+      <BoardPreview tiles={preview} />
 
       {!valid ? <Text style={styles.error}>{RANGE_MESSAGE}</Text> : null}
       {message ? <Text style={styles.muted}>{message}</Text> : null}
@@ -170,7 +165,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   chipOn: { borderColor: colors.accent, backgroundColor: colors.border },
-  dot: { width: 12, height: 12, borderRadius: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   input: {
     minWidth: 140,

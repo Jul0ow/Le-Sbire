@@ -1,6 +1,9 @@
 import { Stack } from 'expo-router';
-import { colors } from '@/ui/theme';
+
+import { color } from '@/grimoire/theme.generated';
+import { useGrimoireFonts } from '@/grimoire/useGrimoireFonts';
 
 export default function PlayLayout() {
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
+  if (!useGrimoireFonts()) return null;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.leather } }} />;
 }

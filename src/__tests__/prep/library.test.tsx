@@ -29,9 +29,8 @@ test('groups by place', async () => {
   await repo.saveAmbiance({ ...base, place: 'Forêt', nuance: 'Hostile' });
   await repo.saveAmbiance({ ...base, place: 'Taverne', nuance: 'Joyeuse' });
   await renderWithProviders(<Library />, { repo });
-  expect(await screen.findByText('Forêt')).toBeTruthy();
-  expect(screen.getAllByText('Forêt')).toHaveLength(1);
-  expect(screen.getByText('Taverne')).toBeTruthy();
+  expect(await screen.findByRole('header', { name: 'Forêt' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Taverne' })).toBeTruthy();
   expect(screen.getByText('Calme')).toBeTruthy();
   expect(screen.getByText('Hostile')).toBeTruthy();
 });
@@ -56,6 +55,20 @@ test('create ambiance appears in list', async () => {
   expect(await screen.findByText('Donjon')).toBeTruthy();
   expect(screen.getByText('Sinistre')).toBeTruthy();
   expect(await repo.listAmbiances()).toHaveLength(1);
+});
+
+test('la gravure suit le lieu tapé, sauf si on en choisit une', async () => {
+  const repo = createMemoryRepo();
+  await renderWithProviders(<Library />, { repo });
+  const chosen = (n: string) => screen.getByLabelText(n).props.accessibilityState.selected;
+  await fireEvent.changeText(await screen.findByPlaceholderText('Lieu'), 'Vieille forêt');
+  expect(chosen('Gravure Forêt')).toBe(true);
+  await fireEvent.press(screen.getByLabelText('Gravure Rituel'));
+  await fireEvent.changeText(screen.getByPlaceholderText('Lieu'), 'Taverne');
+  expect(chosen('Gravure Rituel')).toBe(true);
+  await fireEvent.changeText(screen.getByPlaceholderText('Nuance'), 'Hantée');
+  await fireEvent.press(screen.getByRole('button', { name: 'Créer' }));
+  await waitFor(async () => expect((await repo.listAmbiances())[0]).toMatchObject({ place: 'Taverne', motif: 'rituel' }));
 });
 
 test('merge moves tracks to target', async () => {

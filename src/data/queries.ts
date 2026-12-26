@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Tile } from '../domain/types';
-import type { LibraryRepo } from './repo';
+import type { AmbiancePatch, LibraryRepo } from './repo';
 import { supabase } from './supabase';
 import { createSupabaseRepo } from './supabaseRepo';
 
@@ -79,6 +79,8 @@ export const useSaveAmbiance = () =>
     (r, v) => r.saveAmbiance(v),
     [keys.ambiances],
   );
+export const usePatchAmbiance = () =>
+  useRepoMutation<AmbiancePatch>((r, v) => r.patchAmbiance(v), [keys.ambiances]);
 export const useDeleteAmbiance = () =>
   useRepoMutation<string>((r, id) => r.deleteAmbiance(id), [
     keys.ambiances,

@@ -1,3 +1,5 @@
+import type { MotifId } from '../grimoire/types';
+
 export type Rating = 'perfect' | 'ok' | null;
 export type EntryStatus = 'kept' | 'discarded';
 
@@ -8,6 +10,8 @@ export type Ambiance = {
   color: string;
   icon: string;
   volumeOffset: number;
+  /** Gravure et lettrine. null : pas encore choisi, on propose d'après le lieu. */
+  motif?: MotifId | null;
 };
 
 export type TrackEntry = {

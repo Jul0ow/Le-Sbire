@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { notifyTokensChanged } from '@/auth/useAuthState';
@@ -5,6 +6,7 @@ import { supabase } from '@/data/supabase';
 import { useSpotifyLogin } from '@/spotify/auth';
 import { describeSpotifyError } from '@/spotify/errors';
 import { tokenStore } from '@/spotify/tokenStore';
+import { Button } from '@/ui/Button';
 import { ScreenShell } from '@/ui/ScreenShell';
 
 // Accès statique : Expo inline les variables EXPO_PUBLIC_* à la compilation.
@@ -16,6 +18,7 @@ function missingConfig(): string | null {
 }
 
 export default function Login() {
+  const router = useRouter();
   const missing = missingConfig();
   const spotify = useSpotifyLogin();
   const [email, setEmail] = useState('');
@@ -120,6 +123,7 @@ export default function Login() {
       </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Button title="Voir la démo Grimoire" onPress={() => router.push('/grimoire/menu')} />
     </ScreenShell>
   );
 }

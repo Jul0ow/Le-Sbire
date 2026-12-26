@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FadeTrialPanel } from '@/lab/FadeTrialPanel';
 import { useSpotifyLogin } from '@/spotify/auth';
 import { describeSpotifyError } from '@/spotify/errors';
 import * as player from '@/spotify/player';
@@ -26,6 +27,8 @@ function LabScreen() {
   const [uris, setUris] = useState('');
   const [state, setState] = useState<player.PlaybackState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** null : pas encore interrogé ; '' : connecté ; sinon, la raison. */
+  const [link, setLink] = useState<string | null>(null);
   const fading = useRef(false);
   const cancelled = useRef(false);
 
@@ -54,17 +57,23 @@ function LabScreen() {
 
   useEffect(() => {
     const tick = () => {
-      player.getState().then(setState, (e) => setError(describeSpotifyError(e)));
+      player.getState().then(
+        (s) => {
+          setState(s);
+          setLink('');
+        },
+        (e) => setLink(describeSpotifyError(e)),
+      );
     };
     tick();
     const id = setInterval(tick, 2000);
     return () => clearInterval(id);
   }, []);
 
+  const list = uris.split(',').map((u) => u.trim()).filter(Boolean);
   const playUris = () =>
     run(async () => {
       if (!deviceId) throw new Error('no device selected');
-      const list = uris.split(',').map((u) => u.trim()).filter(Boolean);
       await player.play({ deviceId, uris: list });
     });
 
@@ -97,6 +106,9 @@ function LabScreen() {
     <ScreenShell title="Laboratoire (spike)">
       <View style={styles.col}>
         <Btn label="Se connecter à Spotify" onPress={() => run(login)} disabled={!ready} />
+        {link === null ? null : (
+          <Text style={link ? styles.error : styles.ok}>{link || '✓ Connecté à Spotify'}</Text>
+        )}
         <Btn label="Actualiser les appareils" onPress={refreshDevices} />
         {devices.map((d) => (
           <Pressable key={d.id} onPress={() => setDeviceId(d.id)} style={[styles.dev, d.id === deviceId && styles.devSel]}>
@@ -119,6 +131,7 @@ function LabScreen() {
         />
         <Btn label="Jouer" onPress={playUris} disabled={!deviceId || !uris.trim()} />
         <Btn label="Fondu 100→0→100" onPress={fade} disabled={!deviceId} />
+        <FadeTrialPanel deviceId={deviceId} uris={list} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Text style={styles.text}>État</Text>
         <Text style={styles.dim}>
@@ -147,5 +160,6 @@ const styles = StyleSheet.create({
   text: { color: '#F2F2F7' },
   dim: { color: '#8E8E93' },
   input: { backgroundColor: '#1C1C24', color: '#F2F2F7', padding: 12, borderRadius: 10 },
+  ok: { color: '#1DB954' },
   error: { color: '#FF6B6B' },
 });

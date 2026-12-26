@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { keys, useAmbiances, useRepo } from '@/data/queries';
 import type { Ambiance } from '@/domain/types';
+import { GravureThumb } from '@/prep/GravureThumb';
 import { MAX_PINNED } from '@/prep/triageStore';
 import { useKeyboardShortcuts } from '@/prep/useKeyboardShortcuts';
 import { useTriage } from '@/prep/useTriage';
@@ -76,7 +77,7 @@ function OtherAmbiances({
                         onPress={() => toggle(a.id)}
                         style={[styles.choice, on && styles.choiceOn]}
                       >
-                        <View style={[styles.dot, { backgroundColor: a.color }]} />
+                        <GravureThumb ambiance={a} />
                         <Text style={styles.text}>{a.nuance}</Text>
                       </Pressable>
                       <Button
@@ -287,8 +288,9 @@ export default function Triage() {
             accessibilityRole="button"
             accessibilityLabel={`Ranger dans ${label(a)}`}
             onPress={() => void assign([a.id])}
-            style={[styles.pin, { borderColor: a.color }]}
+            style={styles.pin}
           >
+            <GravureThumb ambiance={a} />
             <Text style={styles.text}>
               {pinned.indexOf(a.id) + 1} · {label(a)}
             </Text>
@@ -324,7 +326,7 @@ const styles = StyleSheet.create({
   error: { color: colors.danger },
   done: { color: colors.text, fontSize: 22, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  pin: { borderWidth: 2, borderRadius: 8, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, backgroundColor: colors.surface },
+  pin: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, backgroundColor: colors.surface },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: spacing.md },
   sheet: { backgroundColor: colors.surface, borderRadius: 12, padding: spacing.md, gap: spacing.md, maxHeight: '90%' },
   sheetTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
@@ -334,5 +336,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   choice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
   choiceOn: { borderColor: colors.accent, backgroundColor: colors.border },
-  dot: { width: 12, height: 12, borderRadius: 6 },
 });

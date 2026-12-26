@@ -40,6 +40,14 @@ export function repoContract(name: string, makeRepo: () => Promise<LibraryRepo> 
       expect((await repo.listAmbiances()).map((x) => x.id)).toContain(a.id);
     });
 
+    it('patchAmbiance ne change que les champs donnés', async () => {
+      const a = await repo.saveAmbiance(amb('Forêt'));
+      await repo.patchAmbiance({ id: a.id, volumeOffset: 5 });
+      await repo.patchAmbiance({ id: a.id, motif: 'foret' });
+      const saved = (await repo.listAmbiances()).find((x) => x.id === a.id);
+      expect(saved).toMatchObject({ place: 'Forêt', nuance: 'calme', volumeOffset: 5, motif: 'foret' });
+    });
+
     it('recordSkip increments', async () => {
       const a = await repo.saveAmbiance(amb('Forêt'));
       await repo.upsertEntry(entry(a.id, 'spotify:track:1'));

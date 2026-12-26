@@ -91,6 +91,8 @@ export async function spotifyFetch<T>(path: string, init: RequestInit = {}): Pro
     }
 
     if (res.status === 204) return null;
+    // Commandes du lecteur : rien à lire, et Spotify y répond parfois un texte qui n'est pas du JSON.
+    if (res.ok && (init.method ?? 'GET') !== 'GET') return null;
     if (res.ok) {
       const text = await res.text();
       return text ? (JSON.parse(text) as T) : null;
