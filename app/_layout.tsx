@@ -1,3 +1,5 @@
+import '../global.css';
+
 import { useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
