@@ -1,6 +1,7 @@
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@/grimoire/useGrimoireFonts', () => ({ useGrimoireFonts: () => true }));
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('@/data/supabase', () => ({ supabase: {} }));
 jest.mock('@/spotify/tokenStore', () => ({
@@ -206,4 +207,29 @@ test('bibliothèque : une ambiance vide est inerte', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Toute la bibliothèque' }));
   await fireEvent.press(await screen.findByLabelText('Forêt, N0 · vide'));
   expect(actions.playAmbiance).not.toHaveBeenCalled();
+});
+
+test('la première ambiance lancée date le tableau, une seule fois', async () => {
+  const { repo } = await setup();
+  const played = jest.spyOn(repo, 'markPlayed').mockRejectedValue(new Error('réseau'));
+  await fireEvent.press(tile(0));
+  await fireEvent.press(tile(2));
+  expect(played).toHaveBeenCalledTimes(1);
+});
+
+test('sans tableau actif, dit quoi faire et relit à la demande', async () => {
+  const repo = createMemoryRepo();
+  await renderWithProviders(<Play />, { repo });
+  await screen.findByText('Aucun tableau actif');
+  const read = jest.spyOn(repo, 'getActiveBoard');
+  await fireEvent.press(screen.getByRole('button', { name: 'Regarder à nouveau' }));
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('bibliothèque injoignable : ne prétend pas qu’il n’y a aucun tableau', async () => {
+  const repo = createMemoryRepo();
+  jest.spyOn(repo, 'getActiveBoard').mockRejectedValue(new Error('réseau'));
+  await renderWithProviders(<Play />, { repo });
+  await screen.findByText('Tableau introuvable');
+  expect(screen.queryByText('Aucun tableau actif')).toBeNull();
 });

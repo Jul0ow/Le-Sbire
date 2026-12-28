@@ -11,6 +11,9 @@ jest.mock('@/data/supabase', () => ({
   },
 }));
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@/grimoire/useGrimoireFonts', () => ({ useGrimoireFonts: () => true }));
+
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Login from '../../app/login';
 
@@ -28,7 +31,7 @@ it('affiche la configuration manquante', async () => {
 it('affiche l’erreur Spotify via describeSpotifyError', async () => {
   mockLogin.mockRejectedValue(new Error('x'));
   await render(<Login />);
-  await waitFor(() => expect(screen.getByText(/✓ 1\./)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('Connecté')).toBeTruthy());
   fireEvent.press(screen.getByText('Se connecter à Spotify'));
   await waitFor(() => expect(screen.getByText('Session Spotify expirée, reconnecte-toi')).toBeTruthy());
 });

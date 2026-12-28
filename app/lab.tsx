@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ListenTrial } from '@/lab/ListenTrial';
 import { FadeTrialPanel } from '@/lab/FadeTrialPanel';
 import { useSpotifyLogin } from '@/spotify/auth';
 import { describeSpotifyError } from '@/spotify/errors';
@@ -104,6 +105,7 @@ function LabScreen() {
 
   return (
     <ScreenShell title="Laboratoire (spike)">
+      <ListenTrial />
       <View style={styles.col}>
         <Btn label="Se connecter à Spotify" onPress={() => run(login)} disabled={!ready} />
         {link === null ? null : (

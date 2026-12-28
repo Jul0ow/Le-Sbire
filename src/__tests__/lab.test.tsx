@@ -1,3 +1,4 @@
+jest.mock('@/lab/ListenTrial', () => ({ ListenTrial: () => null }));
 jest.mock('@/spotify/auth', () => ({ useSpotifyLogin: () => ({ login: jest.fn(), ready: true }) }));
 jest.mock('@/spotify/errors', () => ({ describeSpotifyError: () => 'Erreur Spotify' }));
 jest.mock('@/spotify/player', () => ({

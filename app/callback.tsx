@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Text } from 'react-native';
 
 import { finishWebLogin } from '@/spotify/auth';
-import { Button } from '@/ui/Button';
-import { ScreenShell } from '@/ui/ScreenShell';
+import { Btn } from '@/prep/ui/Btn';
+import { txt } from '@/prep/ui/kit';
+import { SoberPage } from '@/ui/SoberPage';
 
 /** Page de retour de Spotify. En natif, la connexion se termine dans `useSpotifyLogin`. */
 export default function Callback() {
@@ -20,9 +21,15 @@ export default function Callback() {
   }, []);
 
   return (
-    <ScreenShell>
-      <Text style={{ color: '#F2F2F7', fontSize: 18 }}>{error ? `Connexion à Spotify impossible : ${error}` : 'Connexion…'}</Text>
-      {error ? <Button title="Revenir" onPress={() => window.location.replace(__DEV__ ? '/lab' : '/login')} /> : null}
-    </ScreenShell>
+    <SoberPage title={error ? 'Connexion à Spotify impossible' : 'Connexion à Spotify…'}>
+      {error ? (
+        <>
+          <Text role="alert" style={txt.muted}>
+            {error}
+          </Text>
+          <Btn kind="primary" title="Revenir" onPress={() => window.location.replace('/login')} />
+        </>
+      ) : null}
+    </SoberPage>
   );
 }
