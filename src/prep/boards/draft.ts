@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { MAX_TILES, MIN_TILES, type NewTile } from '@/data/repo';
-import type { Board, Tile } from '@/domain/types';
+import type { Ambiance, Board, Tile } from '@/domain/types';
 
 /** Au-delà, le libellé ne tient plus sur une demi-tuile. */
 export const MAX_LABEL = 14;
@@ -42,6 +42,18 @@ export const fromServer = (board: Board, tiles: Tile[]): Draft => ({
 const content = (d: Draft) => JSON.stringify([d.name, toSave(d.tiles)]);
 export const sameDraft = (a: Draft, b: Draft) => content(a) === content(b);
 
+/** Une ambiance supprimée entre-temps quitte aussi le brouillon. */
+export const withoutGone = (d: Draft, ambiances: Pick<Ambiance, 'id'>[]): Draft => ({
+  ...d,
+  tiles: d.tiles.filter((t) => ambiances.some((a) => a.id === t.ambianceId)),
+});
+
+/** Après une fusion, comme en base : l'ambiance gardée prend la place, sans doublon. */
+export function mergedDraft(d: Draft, sourceId: string, targetId: string): Draft {
+  if (contains(d.tiles, targetId)) return { ...d, tiles: d.tiles.filter((t) => t.ambianceId !== sourceId) };
+  return { ...d, tiles: d.tiles.map((t) => (t.ambianceId === sourceId ? { ...t, ambianceId: targetId } : t)) };
+}
+
 export function hintFor(count: number, active: boolean): string {
   const missing = MIN_TILES - count;
   if (missing <= 0) return count >= MAX_TILES ? 'Tableau plein' : 'Entre 5 et 8 ambiances';
@@ -49,8 +61,16 @@ export function hintFor(count: number, active: boolean): string {
   return active ? `${text} pour enregistrer : ce tableau sert à la séance` : `${text} pour activer`;
 }
 
+type Drafts = {
+  drafts: Record<string, Draft>;
+  set: (id: string, draft: Draft | null) => void;
+  /** Le nom vient d'être changé en base. */
+  rename: (id: string, name: string) => void;
+  merge: (sourceId: string, targetId: string) => void;
+};
+
 /** Brouillons gardés tant que l'onglet est ouvert : changer de page ne perd rien. */
-export const useDrafts = create<{ drafts: Record<string, Draft>; set: (id: string, draft: Draft | null) => void }>((set) => ({
+export const useDrafts = create<Drafts>((set) => ({
   drafts: {},
   set: (id, draft) =>
     set((s) => {
@@ -59,4 +79,9 @@ export const useDrafts = create<{ drafts: Record<string, Draft>; set: (id: strin
       else delete drafts[id];
       return { drafts };
     }),
+  rename: (id, name) => set((s) => (s.drafts[id] ? { drafts: { ...s.drafts, [id]: { ...s.drafts[id], name } } } : s)),
+  merge: (sourceId, targetId) =>
+    set((s) => ({
+      drafts: Object.fromEntries(Object.entries(s.drafts).map(([id, d]) => [id, mergedDraft(d, sourceId, targetId)])),
+    })),
 }));

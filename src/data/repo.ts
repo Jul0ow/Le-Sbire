@@ -53,6 +53,14 @@ export class MigrationNeededError extends Error {
   }
 }
 
+/** On écrit dans une ambiance qui n'existe plus : réessayer n'y changera rien. */
+export class GoneError extends Error {
+  constructor() {
+    super('Cette ambiance n’existe plus.');
+    this.name = 'GoneError';
+  }
+}
+
 export class TwinError extends Error {
   constructor() {
     super('Une ambiance porte déjà ce nom.');

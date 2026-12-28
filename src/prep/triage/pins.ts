@@ -9,6 +9,8 @@ import { groupByPlace } from '../shared/names';
 export const SLOTS = 9;
 /** Épingles de l'ancienne version, gardées dans le navigateur. */
 const OLD_KEY = 'pinnedAmbiances';
+/** Ce navigateur a déjà vu des épingles : une liste vide est alors un choix. */
+const SEEDED_KEY = 'pinsSeeded';
 
 /** Une case par touche, 1 en premier ; null si elle est libre. */
 export type Slots = (Ambiance | null)[];
@@ -58,9 +60,16 @@ export function useSlots(ambiances: Ambiance[] | undefined) {
   // Jamais épinglé : on remplit une fois, et on enregistre pour que les touches ne bougent plus ensuite.
   useEffect(() => {
     if (seeded.current || !query.data || !ambiances) return;
-    if (query.data.length || !ambiances.length) return;
+    if (query.data.length) {
+      seeded.current = true;
+      void prefs.set(SEEDED_KEY, '1');
+      return;
+    }
+    if (!ambiances.length) return;
     seeded.current = true;
-    void firstSlots(ambiances).then((slots) => mutate(toPins(slots)));
+    void prefs.get(SEEDED_KEY).then(async (done) => {
+      if (!done) mutate(toPins(await firstSlots(ambiances)));
+    });
   }, [query.data, ambiances, mutate]);
 
   return {

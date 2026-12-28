@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent } from 'react';
 
 import { isDragging } from '../ui/drag';
@@ -23,10 +24,12 @@ export function shortcutOf(e: Key): Shortcut | null {
 }
 
 /**
- * Raccourcis de la page, où que soit le focus, sauf dans un champ ou un menu ouvert.
+ * Raccourcis de la page tant qu'elle est devant : elle reste montée derrière l'écran de jeu.
+ * Ils marchent où que soit le focus, sauf dans un champ ou un menu ouvert.
  * `run` rend false s'il laisse la touche à la page.
  */
 export function useShortcuts(run: (s: Shortcut) => boolean) {
+  const inFront = useIsFocused();
   const handle = useEffectEvent((e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest?.('[role="menu"], [role="dialog"]')) return;
@@ -42,8 +45,9 @@ export function useShortcuts(run: (s: Shortcut) => boolean) {
     e.stopPropagation();
   });
   useEffect(() => {
+    if (!inFront) return;
     const onKey = (e: KeyboardEvent) => handle(e);
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [inFront]);
 }

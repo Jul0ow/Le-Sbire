@@ -5,6 +5,7 @@ import { useMergeAmbiances } from '@/data/queries';
 import { plain } from '@/domain/plain';
 import type { Ambiance, Board, Tile, TrackEntry } from '@/domain/types';
 
+import { useDrafts } from '../boards/draft';
 import { fullName, groupByPlace, matches } from '../shared/names';
 import { Thumb } from '../shared/Thumb';
 import { Btn } from '../ui/Btn';
@@ -28,6 +29,7 @@ type Props = {
 /** On choisit l'ambiance à garder ; les conséquences s'affichent avant de valider. */
 export function MergePanel({ source, ambiances, entries, counts, boards, tiles, onClose, onDone }: Props) {
   const merge = useMergeAmbiances();
+  const mergeDrafts = useDrafts((s) => s.merge);
   const [q, setQ] = useState('');
   const [targetId, setTargetId] = useState<string | null>(null);
   const target = ambiances.find((a) => a.id === targetId);
@@ -62,7 +64,14 @@ export function MergePanel({ source, ambiances, entries, counts, boards, tiles, 
             disabled={!target || merge.isPending}
             onPress={() => {
               // Par la promesse : le panneau disparaît avec l'ambiance fusionnée, et ses rappels avec lui.
-              if (target) merge.mutateAsync({ sourceId: source.id, targetId: target.id }).then(() => onDone(target.id), () => {});
+              if (!target) return;
+              merge.mutateAsync({ sourceId: source.id, targetId: target.id }).then(
+                () => {
+                  mergeDrafts(source.id, target.id);
+                  onDone(target.id);
+                },
+                () => {},
+              );
             }}
           />
         </>

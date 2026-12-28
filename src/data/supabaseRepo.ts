@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ambiance, Board, Pin, QueueItem, RecoEdit, Tile, TrackEntry } from '../domain/types';
-import { MigrationNeededError, TwinError, type LibraryRepo } from './repo';
+import { GoneError, MigrationNeededError, TwinError, type LibraryRepo } from './repo';
 
 type Row = Record<string, any>;
 
@@ -76,6 +76,8 @@ function check<T>(res: { data: T; error: Failure | null }): T {
   const { code = '', message } = res.error;
   if (MISSING.includes(code)) throw new MigrationNeededError();
   if (code === '23505' && message.includes('ambiances_name_idx')) throw new TwinError();
+  // Clé étrangère : la ligne visée a été supprimée entre-temps.
+  if (code === '23503') throw new GoneError();
   throw new Error(message);
 }
 

@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { keys, withEntry, withoutEntry } from '@/data/queries';
-import type { LibraryRepo } from '@/data/repo';
+import { GoneError, type LibraryRepo } from '@/data/repo';
 import type { QueueItem, QueueState, TrackEntry } from '@/domain/types';
 import type { TrackSummary } from '@/spotify/catalog';
 
@@ -67,6 +67,8 @@ const closeRun = (items: QueueItem[]) =>
 export function createQueueStore(repo: LibraryRepo, qc: QueryClient, now = () => new Date().toISOString()): QueueStore {
   const jobs: (() => Promise<void>)[] = [];
   let working = false;
+  /** Des rangements ont été écrits depuis la dernière relecture. */
+  let filed = false;
 
   return createStore<QueueStoreState>((set, get) => {
     async function work() {
@@ -82,6 +84,11 @@ export function createQueueStore(repo: LibraryRepo, qc: QueryClient, now = () =>
         }
       }
       working = false;
+      // Une relecture partie pendant les écritures a pu rendre l'ancienne liste.
+      if (!jobs.length && filed) {
+        filed = false;
+        void qc.invalidateQueries({ queryKey: keys.allEntries });
+      }
     }
 
     const write = (job: () => Promise<void>) => {
@@ -107,13 +114,39 @@ export function createQueueStore(repo: LibraryRepo, qc: QueryClient, now = () =>
         .getQueryData<TrackEntry[]>(keys.allEntries)
         ?.find((e) => e.ambianceId === ambianceId && e.trackUri === uri) ?? null;
 
+    /** Change la liste affichée ; une relecture en cours ne doit pas ramener l'ancienne. */
+    function showEntries(change: (list: TrackEntry[]) => TrackEntry[]) {
+      filed = true;
+      if (!qc.getQueryData(keys.allEntries)) return;
+      void qc.cancelQueries({ queryKey: keys.allEntries });
+      qc.setQueryData<TrackEntry[]>(keys.allEntries, (list) => list && change(list));
+    }
+
     function putEntry(entry: TrackEntry) {
-      qc.setQueryData<TrackEntry[]>(keys.allEntries, (list) => list && withEntry(list, entry));
-      write(() => repo.upsertEntry(entry));
+      const { skipCount, ...rest } = entry;
+      // Le téléphone compte les morceaux zappés de son côté : on n'écrit ce nombre que pour une ligne à recréer.
+      const sent = entryOf(entry.ambianceId, entry.trackUri) ? rest : { ...rest, skipCount };
+      showEntries((list) => withEntry(list, entry));
+      write(async () => {
+        try {
+          await repo.upsertEntry(sent);
+        } catch (e) {
+          if (!(e instanceof GoneError)) throw e;
+          lose(entry);
+        }
+      });
     }
     function dropEntry(ambianceId: string, trackUri: string) {
-      qc.setQueryData<TrackEntry[]>(keys.allEntries, (list) => list && withoutEntry(list, { ambianceId, trackUri }));
+      showEntries((list) => withoutEntry(list, { ambianceId, trackUri }));
       write(() => repo.removeEntry(ambianceId, trackUri));
+    }
+
+    /** L'ambiance a été supprimée ailleurs : le morceau, rangé nulle part, part dans À revoir. */
+    function lose({ ambianceId, trackUri }: TrackEntry) {
+      showEntries((list) => withoutEntry(list, { ambianceId, trackUri }));
+      [keys.ambiances, keys.pins].forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+      const kept = qc.getQueryData<TrackEntry[]>(keys.allEntries)?.some((e) => e.trackUri === trackUri && e.status === 'kept');
+      if (!kept) commit(get().items.map((q) => (q.uri === trackUri && q.state === 'filed' ? { ...q, state: 'skipped' } : q)));
     }
     const restore = (uri: string, s: Step['entries'][number]) =>
       s.before ? putEntry(s.before) : dropEntry(s.ambianceId, uri);

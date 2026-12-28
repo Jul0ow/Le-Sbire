@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useRef, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Ambiance, Pin, RecoEdit, TrackEntry } from '../domain/types';
 import type { AmbiancePatch, LibraryRepo, NewTile } from './repo';
@@ -94,13 +94,19 @@ function useOptimistic<V, T>(
 ) {
   const repo = useRepo();
   const qc = useQueryClient();
+  const mutationKey = ['optimistic', ...queryKey];
   return useMutation({
+    mutationKey,
     mutationFn: (v: V) => run(repo, v),
     // Une à la fois : deux notes d'affilée sur un morceau arrivent dans l'ordre.
     scope: { id: queryKey.join('/') },
     onMutate: async (v: V) => {
       await qc.cancelQueries({ queryKey });
       qc.setQueryData<T[]>(queryKey, (list) => list && change(list, v));
+    },
+    // Une relecture partie avant l'écriture a pu rendre l'ancienne liste : on relit après la dernière.
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey }) === 1) void qc.invalidateQueries({ queryKey });
     },
     onError: () => qc.invalidateQueries({ queryKey }),
   });
@@ -127,7 +133,14 @@ export const withEntry = (list: TrackEntry[], entry: TrackEntry) =>
 export const withoutEntry = (list: TrackEntry[], v: { ambianceId: string; trackUri: string }) =>
   list.filter((e) => !isSame(e, v));
 
-export const usePutEntry = () => useOptimistic<TrackEntry, TrackEntry>(keys.allEntries, withEntry, (r, e) => r.upsertEntry(e));
+/**
+ * Le téléphone compte les morceaux zappés pendant la partie : `skips` seulement pour remettre ce nombre
+ * à zéro ou pour recréer une ligne.
+ */
+export const usePutEntry = ({ skips = false } = {}) =>
+  useOptimistic<TrackEntry, TrackEntry>(keys.allEntries, withEntry, (r, { skipCount, ...e }) =>
+    r.upsertEntry(skips ? { ...e, skipCount } : e),
+  );
 export const useRemoveEntry = () =>
   useOptimistic<{ ambianceId: string; trackUri: string }, TrackEntry>(keys.allEntries, withoutEntry, (r, v) =>
     r.removeEntry(v.ambianceId, v.trackUri),
@@ -154,10 +167,20 @@ export const useSaveBoard = () =>
 export const useCreateBoard = () => {
   const repo = useRepo();
   const qc = useQueryClient();
+  /** Tableau créé sans ses tuiles, et qu'on n'a pas pu retirer : le prochain essai le reprend. */
+  const half = useRef<string | undefined>(undefined);
   return useMutation({
     mutationFn: async ({ name, tiles }: { name: string; tiles: NewTile[] }) => {
-      const board = await repo.saveBoard({ name });
-      if (tiles.length) await repo.saveTiles(board.id, tiles);
+      const board = await repo.saveBoard({ id: half.current, name });
+      half.current = undefined;
+      try {
+        if (tiles.length) await repo.saveTiles(board.id, tiles);
+      } catch (e) {
+        await repo.deleteBoard(board.id).catch(() => {
+          half.current = board.id;
+        });
+        throw e;
+      }
       return board;
     },
     onSettled: () => Promise.all(boardKeys.map((queryKey) => qc.invalidateQueries({ queryKey }))),

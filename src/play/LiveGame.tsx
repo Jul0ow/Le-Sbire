@@ -91,7 +91,11 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
   const entries = useAllEntries().data;
   const counts = useMemo(() => (entries ? keptCounts(entries) : null), [entries]);
 
-  const view = (a: Ambiance, label?: string | null) => ambianceView(a, counts ? (counts[a.id] ?? 0) : undefined, label);
+  /** Volume relatif en cours de réglage : une relecture au retour dans l'app ne doit pas l'effacer. */
+  const [tuning, setTuning] = useState<{ id: string; volumeOffset: number } | null>(null);
+
+  const view = (a: Ambiance, label?: string | null) =>
+    ambianceView(tuning?.id === a.id ? { ...a, ...tuning } : a, counts ? (counts[a.id] ?? 0) : undefined, label);
 
   const boardItems = tiles.flatMap((t) => {
     const a = ambiances.find((x) => x.id === t.ambianceId);
@@ -111,9 +115,6 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
   // Sans appareil, le moteur ne peut que le redire : la ligne dédiée dit quoi faire.
   const engineError = deviceId ? engine.error : null;
 
-  /** Ambiance dont le volume relatif a bougé depuis l'ouverture de sa feuille. */
-  const retuned = useRef<string | null>(null);
-
   /** La séance commence à la première ambiance lancée. */
   const played = useRef(false);
 
@@ -132,8 +133,7 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
 
   const setRelative = (id: string, value: number) => {
     const volumeOffset = clampOffset(value);
-    retuned.current = id;
-    qc.setQueryData<Ambiance[]>(keys.ambiances, (list) => list?.map((a) => (a.id === id ? { ...a, volumeOffset } : a)));
+    setTuning({ id, volumeOffset });
     void engine.setOffset(id, volumeOffset);
   };
 
@@ -168,10 +168,11 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
       }}
       onRelative={setRelative}
       onRelativeDone={(id) => {
-        if (retuned.current !== id) return;
-        retuned.current = null;
-        const a = qc.getQueryData<Ambiance[]>(keys.ambiances)?.find((x) => x.id === id);
-        if (a) save.mutate({ id, volumeOffset: a.volumeOffset });
+        if (tuning?.id !== id) return;
+        const { volumeOffset } = tuning;
+        qc.setQueryData<Ambiance[]>(keys.ambiances, (list) => list?.map((a) => (a.id === id ? { ...a, volumeOffset } : a)));
+        setTuning(null);
+        save.mutate({ id, volumeOffset });
       }}
       onDevice={(id) => {
         const d = devices.find((x) => x.id === id);

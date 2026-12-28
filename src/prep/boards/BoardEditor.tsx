@@ -31,6 +31,7 @@ import {
   sameDraft,
   toSave,
   useDrafts,
+  withoutGone,
   type Draft,
   type DraftTile,
 } from './draft';
@@ -45,7 +46,7 @@ export function BoardEditor({ boardId }: { boardId: string }) {
   const entriesQ = useAllEntries();
   const compose = useComposeBoard();
   const duplicate = useCreateBoard();
-  const stored = useDrafts((s) => s.drafts[boardId]);
+  const kept = useDrafts((s) => s.drafts[boardId]);
   const setDraft = useDrafts((s) => s.set);
   const [selected, setSelected] = useState<number | null>(0);
   const [q, setQ] = useState('');
@@ -56,6 +57,7 @@ export function BoardEditor({ boardId }: { boardId: string }) {
   const queries = [boardsQ, tilesQ, ambiancesQ, entriesQ];
   const board = boardsQ.data?.find((b) => b.id === boardId);
   const saved = board && tilesQ.data ? fromServer(board, tilesQ.data) : null;
+  const stored = kept && ambiancesQ.data ? withoutGone(kept, ambiancesQ.data) : null;
   const dirty = !!stored && !!saved && !sameDraft(stored, saved);
 
   // Fermer l'onglet perdrait le brouillon : le navigateur demande.
@@ -76,10 +78,7 @@ export function BoardEditor({ boardId }: { boardId: string }) {
   }
 
   const ambiances = ambiancesQ.data ?? [];
-  // Une ambiance supprimée entre-temps quitte aussi le brouillon.
-  const draft: Draft = stored
-    ? { ...stored, tiles: stored.tiles.filter((t) => ambiances.some((a) => a.id === t.ambianceId)) }
-    : saved;
+  const draft: Draft = stored ?? saved;
   const { tiles, name } = draft;
   const counts = keptCounts(entriesQ.data ?? []);
   const groups = groupByPlace(ambiances.filter((a) => matches(a, q)));
@@ -106,7 +105,7 @@ export function BoardEditor({ boardId }: { boardId: string }) {
       () => {
         // Ce qui a bougé pendant l'envoi reste à enregistrer.
         const now = useDrafts.getState().drafts[boardId];
-        if (now && sameDraft(now, sent)) setDraft(boardId, null);
+        if (now && sameDraft(withoutGone(now, ambiances), sent)) setDraft(boardId, null);
       },
       () => {},
     );

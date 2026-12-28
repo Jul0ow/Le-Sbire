@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 
 import { createMemoryRepo } from '@/data/memoryRepo';
 import { keys } from '@/data/queries';
+import { GoneError } from '@/data/repo';
 import type { TrackEntry } from '@/domain/types';
 import type { TrackSummary } from '@/spotify/catalog';
 
@@ -154,4 +155,45 @@ test('une écriture ratée attend, garde l’ordre et repart avec Réessayer', a
   expect(s().unsaved).toBe(false);
   expect((await repo.listQueue()).map((q) => q.state)).toEqual(['filed', 'skipped']);
   expect(await repo.listAllEntries()).toHaveLength(1);
+});
+
+test('une ambiance supprimée ailleurs ne bloque pas la suite ; le morceau part dans À revoir', async () => {
+  const { s, foret, mer, repo, qc, flush } = await setup();
+  s().send([track(1), track(2)]);
+  await flush();
+  const real = repo.upsertEntry;
+  repo.upsertEntry = async (e) => {
+    if (e.ambianceId === foret) throw new GoneError();
+    return real(e);
+  };
+  s().file(foret, 'Forêt');
+  s().file(mer, 'Mer');
+  await flush();
+  expect(s().unsaved).toBe(false);
+  expect((await repo.listQueue()).map((q) => q.state)).toEqual(['skipped', 'filed']);
+  expect(await repo.listAllEntries()).toMatchObject([{ ambianceId: mer, trackUri: 'spotify:track:2' }]);
+  expect(qc.getQueryData<TrackEntry[]>(keys.allEntries)).toHaveLength(1);
+});
+
+test('une relecture partie avant un rangement ne l’efface pas', async () => {
+  const { s, foret, qc, flush } = await setup();
+  s().send([track(1)]);
+  let answer: (list: TrackEntry[]) => void = () => {};
+  void qc.fetchQuery({ queryKey: keys.allEntries, queryFn: () => new Promise<TrackEntry[]>((r) => (answer = r)) });
+  s().file(foret, 'Forêt');
+  answer([]);
+  await flush();
+  expect(qc.getQueryData<TrackEntry[]>(keys.allEntries)).toHaveLength(1);
+});
+
+test('reprendre un morceau écarté garde les zappages comptés par le téléphone', async () => {
+  const { s, foret, repo, qc, flush } = await setup();
+  const { uri, name, artist, durationMs } = track(1);
+  await repo.upsertEntry({ ambianceId: foret, trackUri: uri, name, artist, durationMs, status: 'discarded', rating: 'ok' });
+  qc.setQueryData(keys.allEntries, await repo.listAllEntries());
+  await repo.recordSkip(foret, uri);
+  s().send([track(1)]);
+  s().file(foret, 'Forêt');
+  await flush();
+  expect(await repo.listAllEntries()).toMatchObject([{ status: 'kept', rating: 'ok', skipCount: 1 }]);
 });

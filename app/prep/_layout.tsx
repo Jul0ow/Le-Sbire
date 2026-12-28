@@ -1,6 +1,7 @@
 import { Redirect, Slot, useSegments } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { useAuthState } from '@/auth/useAuthState';
 import { useGrimoireFonts } from '@/grimoire/useGrimoireFonts';
 import { useReview } from '@/prep/review/useReview';
 import { PrepShell } from '@/prep/ui/PrepShell';
@@ -19,7 +20,12 @@ function WebLayout() {
   );
 }
 
+/** Sans connexion, la base rend des listes vides : on ne lit rien avant. */
+function SignedInLayout() {
+  return useAuthState().status === 'ready' ? <WebLayout /> : null;
+}
+
 /** On prépare sur PC ; l'app Android ne sert qu'à jouer. */
 const PhoneLayout = () => <Redirect href="/play" />;
 
-export default Platform.OS === 'web' ? WebLayout : PhoneLayout;
+export default Platform.OS === 'web' ? SignedInLayout : PhoneLayout;

@@ -75,7 +75,7 @@ async function setup(patch: Partial<EngineState> = {}, emptyFirst = false) {
   await repo.saveTiles(board.id, ids.map((ambianceId, position) => ({ ambianceId, position, label: null })));
   await repo.setActiveBoard(board.id);
   const { engine, actions } = mockEngine({ currentTrackUri: 'spotify:track:1', ...patch });
-  await renderWithProviders(
+  const { queryClient } = await renderWithProviders(
     <EngineProvider engine={engine}>
       <Play />
     </EngineProvider>,
@@ -84,7 +84,7 @@ async function setup(patch: Partial<EngineState> = {}, emptyFirst = false) {
   await waitFor(() => screen.getByTestId('game-area'));
   await fireEvent(screen.getByTestId('game-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 580 } } });
   await screen.findByLabelText(/^Forêt, N4 · 1 morceau/);
-  return { ids, actions, engine, repo };
+  return { ids, actions, engine, repo, queryClient };
 }
 
 const tile = (n: number) => screen.getByLabelText(new RegExp(`^Forêt, .*N${n}|^Forêt, (en fondu|en pause)`));
@@ -161,6 +161,16 @@ test('appui long : volume relatif entendu tout de suite, enregistré à la ferme
   expect((await repo.listAmbiances())[0].volumeOffset).toBe(0);
   await fireEvent.press(screen.getByLabelText('Fermer'));
   await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
+});
+
+test('une relecture pendant le réglage, au retour dans l’app, ne perd pas le volume relatif', async () => {
+  const { repo, queryClient } = await setup();
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await act(async () => queryClient.refetchQueries());
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(10));
 });
 
 test('fermer la feuille sans rien changer n’enregistre rien', async () => {

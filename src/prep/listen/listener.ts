@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import { plain } from '@/domain/plain';
 import { SpotifyError } from '@/spotify/client';
 import { describeSpotifyError } from '@/spotify/errors';
 import * as spotifyPlayer from '@/spotify/player';
@@ -13,6 +14,8 @@ export const BACK_MS = 30_000;
 export const NO_DEVICE = 'Aucun appareil Spotify ouvert. Ouvre Spotify sur ton PC ou ton téléphone, puis réessaie.';
 /** Après une commande, Spotify rend encore l'ancien état un moment. */
 const SETTLE_MS = 2000;
+/** Écart de durée admis entre deux éditions d'un morceau. */
+const SAME_MS = 3000;
 
 export type ListenState = {
   current: Listened | null;
@@ -36,6 +39,15 @@ export type ListenState = {
   retry(): void;
   sync(): Promise<void>;
 };
+
+/** Spotify remplace un morceau indisponible dans le pays du compte par une autre édition, sous une autre adresse. */
+const plays = (state: spotifyPlayer.PlaybackState | null, track: Listened) =>
+  !!state &&
+  (state.trackUri === track.uri ||
+    state.linkedFrom === track.uri ||
+    (!!state.trackName &&
+      plain(state.trackName) === plain(track.name) &&
+      Math.abs(state.durationMs - track.durationMs) < SAME_MS));
 
 export type Listener = StoreApi<ListenState>;
 
@@ -191,7 +203,7 @@ export function createListener(player: ListenPlayer = spotifyPlayer, now: () => 
         const state = await player.getState().catch(() => undefined);
         const { current } = get();
         if (state === undefined || !current || !quiet()) return;
-        if (state?.trackUri !== current.uri) {
+        if (!state || !plays(state, current)) {
           // Fini, ou remplacé depuis Spotify.
           set((s) => (s.playing ? { playing: false, positionMs: positionAt(s, now()), at: now() } : s));
           return;

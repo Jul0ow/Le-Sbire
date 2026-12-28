@@ -160,3 +160,20 @@ test('quitter la page coupe la musique', async () => {
   expect(t.calls).toEqual(['play pc 1 0', 'pause pc']);
   expect(t.s().current).toBeNull();
 });
+
+test('un morceau que Spotify remplace par une autre édition joue toujours', async () => {
+  const t = setup();
+  const state = { deviceId: 'pc', volumePercent: 50, isPlaying: true, trackUri: 'spotify:track:9', progressMs: 9000, durationMs: 201_000 };
+  t.s().play(track(1));
+  await t.flush();
+  t.tick(5000);
+  t.spotify({ ...state, linkedFrom: 'spotify:track:1' });
+  await t.s().sync();
+  expect(t.s()).toMatchObject({ playing: true, positionMs: 9000 });
+  t.spotify({ ...state, trackName: 'T1' });
+  await t.s().sync();
+  expect(t.s().playing).toBe(true);
+  t.spotify({ ...state, trackName: 'Autre' });
+  await t.s().sync();
+  expect(t.s().playing).toBe(false);
+});

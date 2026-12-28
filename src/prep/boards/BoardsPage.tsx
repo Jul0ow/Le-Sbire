@@ -16,7 +16,7 @@ import { Row } from '../ui/Row';
 import { SidePanel } from '../ui/SidePanel';
 import { BoardCard } from './BoardCard';
 import { DeleteBoard } from './DeleteBoard';
-import { fromServer, toSave } from './draft';
+import { fromServer, toSave, useDrafts } from './draft';
 
 const NOT_SAVED = 'Pas enregistré. Vérifie ta connexion, puis réessaie.';
 
@@ -34,6 +34,7 @@ export function BoardsPage() {
   const create = useCreateBoard();
   const rename = useSaveBoard();
   const activate = useSetActiveBoard();
+  const renameDraft = useDrafts((s) => s.rename);
   const [panel, setPanel] = useState<{ renaming: Board | null } | null>(null);
   const [name, setName] = useState('');
   const [baseId, setBaseId] = useState<string | null>(null);
@@ -64,7 +65,15 @@ export function BoardsPage() {
     const clean = name.trim();
     if (!clean || !panel || busy) return;
     if (panel.renaming) {
-      rename.mutate({ id: panel.renaming.id, name: clean }, { onSuccess: () => setPanel(null) });
+      const { id } = panel.renaming;
+      // Par la promesse : on a pu quitter la page entre-temps.
+      rename.mutateAsync({ id, name: clean }).then(
+        () => {
+          renameDraft(id, clean);
+          setPanel(null);
+        },
+        () => {},
+      );
       return;
     }
     const base = boards.find((b) => b.id === baseId);

@@ -1,6 +1,6 @@
 import type { Board, Tile } from '@/domain/types';
 
-import { fromServer, hintFor, insertTile, moveTile, removeTile, sameDraft, toSave, type DraftTile } from '../draft';
+import { fromServer, hintFor, insertTile, mergedDraft, moveTile, removeTile, sameDraft, toSave, useDrafts, withoutGone, type DraftTile } from '../draft';
 
 const tiles = (ids: string): DraftTile[] => [...ids].map((id) => ({ uid: id, ambianceId: id, label: '' }));
 const ids = (list: DraftTile[]) => list.map((t) => t.ambianceId).join('');
@@ -44,4 +44,20 @@ it('dit ce qui manque', () => {
   expect(hintFor(3, false)).toBe('Il manque 2 ambiances pour activer');
   expect(hintFor(4, true)).toBe('Il manque 1 ambiance pour enregistrer : ce tableau sert à la séance');
   expect(hintFor(8, false)).toBe('Tableau plein');
+});
+
+it('suit une fusion et une suppression faites dans la bibliothèque', () => {
+  const draft = { name: 'S', tiles: tiles('abc') };
+  expect(ids(mergedDraft(draft, 'b', 'x').tiles)).toBe('axc');
+  expect(ids(mergedDraft(draft, 'b', 'c').tiles)).toBe('ac');
+  expect(ids(withoutGone(draft, [{ id: 'a' }, { id: 'c' }]).tiles)).toBe('ac');
+});
+
+it('un renommage fait dans la liste passe dans le brouillon, sans en créer', () => {
+  const { set, rename } = useDrafts.getState();
+  set('b1', { name: 'Avant', tiles: tiles('ab') });
+  rename('b1', 'Après');
+  rename('b2', 'Autre');
+  expect(useDrafts.getState().drafts).toEqual({ b1: { name: 'Après', tiles: tiles('ab') } });
+  set('b1', null);
 });

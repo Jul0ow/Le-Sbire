@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAllEntries, useAmbiances, usePutEntry, useRemoveEntry } from '@/data/queries';
+import { GoneError } from '@/data/repo';
+import type { TrackEntry } from '@/domain/types';
 import { describeSpotifyError } from '@/spotify/errors';
 
 import { useListener, useListeningPage } from '../listen/useListener';
@@ -39,10 +41,12 @@ export function ReviewPage() {
   const entries = useAllEntries();
   const ambiances = useAmbiances();
   const { skipped, gone, zapped, count, states } = useReview();
-  const put = usePutEntry();
+  const put = usePutEntry({ skips: true });
   const remove = useRemoveEntry();
   const { current, stop } = useListener();
   const [done, setDone] = useState<Done[]>([]);
+  /** Écritures qui ne sont pas passées, à renvoyer. */
+  const [failed, setFailed] = useState<(() => Promise<unknown>)[]>([]);
 
   const queueQ = {
     isError: !!queue.loadError,
@@ -60,6 +64,11 @@ export function ReviewPage() {
     );
   }
 
+  const send = (run: () => Promise<unknown>) => {
+    // Ambiance supprimée entre-temps : il n'y a plus rien à enregistrer.
+    run().catch((e: unknown) => e instanceof GoneError || setFailed((list) => [...list, run]));
+  };
+  const keep = (e: TrackEntry) => send(() => put.mutateAsync(e));
   const act = (uri: string, text: string, run: () => void, undo: () => void) => {
     if (current?.uri === uri) stop();
     run();
@@ -115,8 +124,8 @@ export function ReviewPage() {
                       act(
                         t.uri,
                         'Morceau retiré',
-                        () => t.entries.forEach((e) => remove.mutate(e)),
-                        () => t.entries.forEach((e) => put.mutate(e)),
+                        () => t.entries.forEach((e) => send(() => remove.mutateAsync(e))),
+                        () => t.entries.forEach(keep),
                       )
                     }
                   />
@@ -136,12 +145,12 @@ export function ReviewPage() {
                   <Chip
                     title="Garder"
                     label={`Garder ${e.name}`}
-                    onPress={() => act(e.trackUri, 'Morceau gardé', () => put.mutate({ ...e, skipCount: 0 }), () => put.mutate(e))}
+                    onPress={() => act(e.trackUri, 'Morceau gardé', () => keep({ ...e, skipCount: 0 }), () => keep(e))}
                   />
                   <Chip
                     title="Écarter"
                     label={`Écarter ${e.name}`}
-                    onPress={() => act(e.trackUri, 'Morceau écarté', () => put.mutate({ ...e, status: 'discarded' }), () => put.mutate(e))}
+                    onPress={() => act(e.trackUri, 'Morceau écarté', () => keep({ ...e, status: 'discarded' }), () => keep(e))}
                   />
                 </TrackRow>
               ))}
@@ -162,13 +171,13 @@ export function ReviewPage() {
         </View>
       ) : null}
       <PlayBar>
-        {put.isError || remove.isError || queue.unsaved ? (
+        {failed.length || queue.unsaved ? (
           <UndoBar
             text="Pas enregistré. Vérifie ta connexion."
             action="Réessayer"
             onPress={() => {
-              put.reset();
-              remove.reset();
+              setFailed([]);
+              failed.forEach(send);
               if (queue.unsaved) queue.retry();
             }}
           />
