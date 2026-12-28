@@ -30,6 +30,8 @@ if (run) {
     // cascade : ambiances -> entries/tiles ; boards -> tiles
     await client.from('boards').delete().not('id', 'is', null);
     await client.from('ambiances').delete().not('id', 'is', null);
+    await client.from('triage_queue').delete().not('track_uri', 'is', null);
+    await client.from('recommendations').delete().not('spotify_id', 'is', null);
     return createSupabaseRepo(client);
   });
 } else {

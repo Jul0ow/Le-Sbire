@@ -68,6 +68,9 @@ export const tokenStore = {
   },
 };
 
+/** Dernier appareil choisi, en jeu ou pendant la préparation. */
+export const LAST_DEVICE_KEY = 'lastDeviceId';
+
 // Préférences locales (même stockage).
 export const prefs = {
   get(key: string): Promise<string | null> {
