@@ -1,22 +1,42 @@
+import { createElement, useId } from 'react';
 import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { font, ink, RADIUS } from './kit';
 
-type FieldProps = Omit<TextInputProps, 'style'> & { label: string };
+type FieldProps = Omit<TextInputProps, 'style'> & {
+  label: string;
+  /** Propositions du navigateur pendant la frappe. */
+  suggestions?: string[];
+  /** Assez haut pour le doigt, sur téléphone. */
+  tall?: boolean;
+};
 
 /** Champ avec son libellé au-dessus. */
-export function Field({ label, ...input }: FieldProps) {
+export function Field({ label, suggestions, tall, ...input }: FieldProps) {
+  const listId = useId();
   return (
     <View style={styles.field}>
       <Text aria-hidden style={styles.label}>
         {label}
       </Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor={ink.faint} {...input} style={styles.input} />
+      <TextInput
+        ref={(node) => {
+          if (suggestions) (node as unknown as Element | null)?.setAttribute?.('list', listId);
+        }}
+        accessibilityLabel={label}
+        placeholderTextColor={ink.faint}
+        {...input}
+        style={[styles.input, tall && styles.tall]}
+      />
+      {suggestions
+        ? createElement('datalist', { id: listId }, suggestions.map((value) => createElement('option', { key: value, value })))
+        : null}
     </View>
   );
 }
 
 type SearchProps = {
+  autoFocus?: boolean;
   label: string;
   placeholder?: string;
   value: string;
@@ -25,7 +45,7 @@ type SearchProps = {
 };
 
 /** Champ de recherche ; Échap le vide. */
-export function SearchField({ label, placeholder = 'Rechercher', value, onChange, style }: SearchProps) {
+export function SearchField({ label, placeholder = 'Rechercher', value, onChange, autoFocus, style }: SearchProps) {
   return (
     <View style={[styles.search, style]}>
       <TextInput
@@ -34,6 +54,7 @@ export function SearchField({ label, placeholder = 'Rechercher', value, onChange
         placeholder={placeholder}
         placeholderTextColor={ink.faint}
         value={value}
+        autoFocus={autoFocus}
         onChangeText={onChange}
         onKeyPress={(e) => {
           if (e.nativeEvent.key === 'Escape') onChange('');
@@ -60,4 +81,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ink.text,
   },
+  tall: { height: 48, fontSize: 16 },
 });

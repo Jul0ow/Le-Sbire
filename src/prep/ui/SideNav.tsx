@@ -17,7 +17,6 @@ const PAGES: { page: PrepPage; title: string }[] = [
 /** Page du menu à allumer pour une route de `app/prep` : un détail allume sa liste. */
 export function pageOf(route: string | undefined): PrepPage | undefined {
   if (route === 'board') return 'boards';
-  if (route === 'ambiance') return 'library';
   return PAGES.find((p) => p.page === route)?.page;
 }
 

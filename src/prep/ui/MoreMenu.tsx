@@ -1,21 +1,32 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Btn } from './Btn';
-import { font, ink, isHovered, RADIUS } from './kit';
+import { font, ink, isHovered, RADIUS, web } from './kit';
 
-export type MenuItem = { title: string; onPress: () => void };
+export type MenuItem = { title: string; onPress: () => void; /** Choix en cours. */ on?: boolean };
 
-const WIDTH = 190;
+const WIDTH = 230;
 const ROW = 36;
 const GAP = 6;
 const EDGE = 8;
+
+type Props = {
+  items: MenuItem[];
+  label?: string;
+  /** Texte du bouton, à la place de « ··· ». */
+  title?: string;
+  /** Sans filet tant qu'on ne le survole pas. */
+  quiet?: boolean;
+  onOpen?: () => void;
+  style?: StyleProp<ViewStyle>;
+};
 
 /**
  * Bouton « ··· » et ses actions rares. La Modal tient le menu au-dessus de tout, garde le focus,
  * se ferme avec Échap et rend le focus au bouton.
  */
-export function MoreMenu({ items, label = 'Autres actions' }: { items: MenuItem[]; label?: string }) {
+export function MoreMenu({ items, label = 'Autres actions', title, quiet, onOpen, style }: Props) {
   const { height } = useWindowDimensions();
   const trigger = useRef<HostInstance>(null);
   const rows = useRef<(HostInstance | null)[]>([]);
@@ -24,6 +35,7 @@ export function MoreMenu({ items, label = 'Autres actions' }: { items: MenuItem[
 
   const close = () => setOpen(false);
   const show = () => {
+    onOpen?.();
     setAt(null);
     setOpen(true);
     trigger.current?.measureInWindow((x, y, w, h) => {
@@ -42,18 +54,27 @@ export function MoreMenu({ items, label = 'Autres actions' }: { items: MenuItem[
 
   return (
     <>
-      <Btn ref={trigger} icon title="···" label={label} expanded={open} onPress={show} />
+      <Btn
+        ref={trigger}
+        icon={!title}
+        title={title ?? '···'}
+        label={label}
+        expanded={open}
+        onPress={show}
+        style={[quiet && styles.quiet, style]}
+      />
       {open ? (
         <Modal transparent aria-label={label} onRequestClose={close}>
           {/* Le menu avant le voile : la Modal donne le focus au premier élément. */}
           <View role="menu" aria-label={label} style={[styles.menu, at ?? styles.unplaced]}>
             {items.map((item, i) => (
               <Pressable
-                key={item.title}
+                key={`${i} ${item.title}`}
                 ref={(node) => {
                   rows.current[i] = node;
                 }}
                 role="menuitem"
+                {...(item.on === undefined ? null : web({ role: 'menuitemradio', 'aria-checked': item.on }))}
                 accessibilityLabel={item.title}
                 onPress={() => {
                   close();
@@ -62,7 +83,9 @@ export function MoreMenu({ items, label = 'Autres actions' }: { items: MenuItem[
                 style={(s) => [styles.item, isHovered(s) && styles.itemHover]}
                 {...({ onKeyDown: onKeyDown(i) } as object)}
               >
-                <Text style={styles.text}>{item.title}</Text>
+                <Text numberOfLines={1} style={[styles.text, item.on && styles.textOn]}>
+                  {item.title}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -90,4 +113,6 @@ const styles = StyleSheet.create({
   item: { height: ROW, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 3 },
   itemHover: { backgroundColor: ink.panel },
   text: { fontFamily: font.body, fontSize: 14, lineHeight: 20, color: ink.text },
+  textOn: { color: ink.selected },
+  quiet: { borderColor: 'transparent' },
 });

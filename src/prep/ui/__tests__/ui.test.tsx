@@ -9,7 +9,6 @@ import { pageOf, SideNav } from '../SideNav';
 
 test('un détail allume sa liste dans le menu', () => {
   expect(pageOf('board')).toBe('boards');
-  expect(pageOf('ambiance')).toBe('library');
   expect(pageOf('triage')).toBe('triage');
   expect(pageOf(undefined)).toBeUndefined();
 });

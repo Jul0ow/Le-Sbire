@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { Pressable, StyleSheet, Text, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Kbd } from './Kbd';
 import { font, ink, isHovered, RADIUS } from './kit';
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   /** `primary` : l'action principale, une seule par page. */
   kind?: 'plain' | 'primary';
   icon?: boolean;
+  /** Touche du clavier qui fait la même chose, montrée devant le texte. */
+  hint?: string;
   disabled?: boolean;
   /** Pour un bouton qui ouvre un menu. */
   expanded?: boolean;
@@ -19,7 +22,7 @@ type Props = {
   ref?: Ref<HostInstance>;
 };
 
-export function Btn({ title, label, onPress, kind = 'plain', icon, disabled, expanded, style, ref }: Props) {
+export function Btn({ title, label, onPress, kind = 'plain', icon, hint, disabled, expanded, style, ref }: Props) {
   const primary = kind === 'primary';
   return (
     <Pressable
@@ -38,6 +41,7 @@ export function Btn({ title, label, onPress, kind = 'plain', icon, disabled, exp
         style,
       ]}
     >
+      {hint ? <Kbd>{hint}</Kbd> : null}
       <Text numberOfLines={1} style={[styles.text, icon && styles.iconText]}>
         {title}
       </Text>
@@ -47,6 +51,7 @@ export function Btn({ title, label, onPress, kind = 'plain', icon, disabled, exp
 
 const styles = StyleSheet.create({
   btn: {
+    flexDirection: 'row',
     height: 40,
     flexShrink: 0,
     alignItems: 'center',

@@ -1,4 +1,4 @@
-import { useWindowDimensions, type PressableStateCallbackType } from 'react-native';
+import { StyleSheet, useWindowDimensions, type PressableStateCallbackType, type ViewStyle } from 'react-native';
 
 import { color } from '@/grimoire/theme.generated';
 
@@ -29,9 +29,25 @@ export const RADIUS = 4;
 export const NAV_WIDTH = 196;
 /** Taille minimale : en dessous, la page défile au lieu de se tasser. */
 export const MIN_PAGE = { width: 1100, height: 720 } as const;
-const NARROW = 1240;
+export const NARROW = 1240;
 
 export const usePanelWidth = () => (useWindowDimensions().width <= NARROW ? 376 : 400);
 
 /** react-native-web ajoute le survol à l'état d'un Pressable ; React Native ne le connaît pas. */
 export const isHovered = (s: PressableStateCallbackType) => !!(s as { hovered?: boolean }).hovered;
+
+/** Styles de texte courants. */
+export const txt = StyleSheet.create({
+  body: { fontFamily: font.body, fontSize: 14, lineHeight: 19, color: ink.text },
+  muted: { fontFamily: font.body, fontSize: 14, lineHeight: 20, color: ink.muted },
+  note: { fontFamily: font.body, fontSize: 13, lineHeight: 18, color: ink.muted },
+  small: { fontFamily: font.body, fontSize: 12, lineHeight: 17, color: ink.faint },
+  strong: { fontFamily: font.strong, fontSize: 14, lineHeight: 19, color: ink.text },
+  name: { fontFamily: font.title, fontSize: 17, lineHeight: 20, color: ink.text },
+  h2: { fontFamily: font.title, fontSize: 20, lineHeight: 26, color: ink.text },
+});
+
+/** Propriétés du web absentes des types de React Native (`onKeyDown`, `dataSet`, `href`…). */
+export const web = (props: Record<string, unknown>) => props as object;
+/** Style CSS absent des types de React Native. */
+export const css = (style: Record<string, unknown>) => style as unknown as ViewStyle;

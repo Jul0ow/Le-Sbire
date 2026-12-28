@@ -10,13 +10,13 @@ export type GridTile = Omit<AmbianceTileProps, 'width' | 'height'> & {
 };
 
 /** Deux colonnes qui remplissent la hauteur ; la dernière tuile d'un nombre impair prend toute la largeur. */
-export function tileLayout(count: number, width: number, height: number) {
+export function tileLayout(count: number, width: number, height: number, gap: number = space.gap) {
   const rows = Math.ceil(count / 2);
-  const h = (height - space.gap * (rows - 1)) / rows;
-  const half = (width - space.gap) / 2;
+  const h = (height - gap * (rows - 1)) / rows;
+  const half = (width - gap) / 2;
   return Array.from({ length: count }, (_, i) => ({
-    left: (i % 2) * (half + space.gap),
-    top: Math.floor(i / 2) * (h + space.gap),
+    left: (i % 2) * (half + gap),
+    top: Math.floor(i / 2) * (h + gap),
     width: count % 2 === 1 && i === count - 1 ? width : half,
     height: h,
   }));

@@ -1,13 +1,15 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, StyleSheet, Text, type HostInstance } from 'react-native';
 
 import { font, ink, isHovered } from './kit';
 
-type Props = { title: string; label?: string; pressed?: boolean; onPress: () => void };
+type Props = { title: string; label?: string; pressed?: boolean; onPress: () => void; ref?: Ref<HostInstance> };
 
 /** Filtre ou onglet (`pressed` donné), ou petite action. */
-export function Chip({ title, label, pressed, onPress }: Props) {
+export function Chip({ title, label, pressed, onPress, ref }: Props) {
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label ?? title}
       {...(pressed === undefined ? null : { 'aria-pressed': pressed, accessibilityState: { selected: pressed } })}
@@ -22,6 +24,7 @@ export function Chip({ title, label, pressed, onPress }: Props) {
 const styles = StyleSheet.create({
   chip: {
     height: 30,
+    flexShrink: 0,
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderWidth: 1,

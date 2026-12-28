@@ -1,0 +1,344 @@
+{
+ "playlists": [
+  {
+   "id": "4gFdcp0FkK0p4MC4f9dt1e",
+   "name": "DnD - Forest | RPG Fantasy Music | Tabletop D&D Series",
+   "owner": null,
+   "place": "Forêt",
+   "nuances": [
+    "calme",
+    "aube"
+   ]
+  },
+  {
+   "id": "4tXB44vBQvXNqaDzubI6B6",
+   "name": "Fantasy Forest Music",
+   "owner": "Brandon Fiechter",
+   "place": "Forêt",
+   "nuances": [
+    "calme"
+   ]
+  },
+  {
+   "id": "7BkG8gSv69wibGNU2imRMx",
+   "name": "DnD | Travel & Exploration Ambient",
+   "owner": "Everrealm Records",
+   "place": "Forêt",
+   "nuances": [
+    "calme",
+    "nuit"
+   ]
+  },
+  {
+   "id": "0OhKwGjFeChOrtPGBdyVtL",
+   "name": "DnD Intense",
+   "owner": "Will Savino",
+   "place": "Forêt",
+   "nuances": [
+    "tension",
+    "poursuite"
+   ]
+  },
+  {
+   "id": "3h7Z499ZxaYawJ2UMeYtlZ",
+   "name": "DnD | Taverns and Inns",
+   "owner": "Everrealm Records",
+   "place": "Taverne",
+   "nuances": [
+    "fête"
+   ]
+  },
+  {
+   "id": "6H6LrDp79JvNaimPNQOK96",
+   "name": "Fantasy Bard | Tavern Music Compilation",
+   "owner": null,
+   "place": "Taverne",
+   "nuances": [
+    "fête"
+   ]
+  },
+  {
+   "id": "5uyeF3GbrnsZQjzpKelt0k",
+   "name": "D&D - Tavern (Calm)",
+   "owner": "Punk Rock Jenny",
+   "place": "Taverne",
+   "nuances": [
+    "calme",
+    "fin de soirée"
+   ]
+  },
+  {
+   "id": "5F2VXbuQaCwXpFhCl7pfUR",
+   "name": "Atmosphere: Royal",
+   "owner": "D&D Background Music",
+   "place": "Château",
+   "nuances": [
+    "audience"
+   ]
+  },
+  {
+   "id": "6DSFGbHnVLeTteUQx2kdqH",
+   "name": "D&D - Ballroom",
+   "owner": "Punk Rock Jenny",
+   "place": "Château",
+   "nuances": [
+    "bal"
+   ]
+  },
+  {
+   "id": "61r7AoxyRCmo03tIoKpPko",
+   "name": "Ambient: Dungeon",
+   "owner": "D&D Background Music",
+   "place": "Château",
+   "nuances": [
+    "cachots",
+    "nuit"
+   ]
+  },
+  {
+   "id": "4AhKOJBiBc2dwudde67tgk",
+   "name": "DnD Intrigue",
+   "owner": "Will Savino",
+   "place": "Château",
+   "nuances": [
+    "audience"
+   ]
+  },
+  {
+   "id": "3h7mjadevdr4tJFXVvH6Cu",
+   "name": "DnD Dungeon",
+   "owner": "Will Savino",
+   "place": "Grotte",
+   "nuances": [
+    "exploration",
+    "tension"
+   ]
+  },
+  {
+   "id": "21fA0MRaGPPDqxvSu90hlJ",
+   "name": "DND Ambience: Dungeon / Cavern",
+   "owner": "Patron of Bin Chickens",
+   "place": "Grotte",
+   "nuances": [
+    "exploration"
+   ]
+  },
+  {
+   "id": "429Y5dm8z0On9pxh0tY9Eq",
+   "name": "D&D Creepy Dungeon Music",
+   "owner": "death_soldier42",
+   "place": "Grotte",
+   "nuances": [
+    "tension"
+   ]
+  },
+  {
+   "id": "3Gtmg0R8xrK5Hqk6qYjBDp",
+   "name": "Pirate DND Ambience",
+   "owner": "james.mazzella1234",
+   "place": "Mer",
+   "nuances": [
+    "port",
+    "calme"
+   ]
+  },
+  {
+   "id": "3n5hFeCfjt93KM25JpVNwJ",
+   "name": "D&D - Ships & Boats",
+   "owner": "Punk Rock Jenny",
+   "place": "Mer",
+   "nuances": [
+    "tempête",
+    "calme"
+   ]
+  },
+  {
+   "id": "23wwFIDNQukMeGOIEIYSY3",
+   "name": "D&D - Nautical Combat",
+   "owner": "Punk Rock Jenny",
+   "place": "Mer",
+   "nuances": [
+    "abordage"
+   ]
+  },
+  {
+   "id": "54ZvOysRXaSu1x246yNJwD",
+   "name": "DnD Pirates",
+   "owner": "Will Savino",
+   "place": "Mer",
+   "nuances": [
+    "port",
+    "abordage"
+   ]
+  },
+  {
+   "id": "5gnpcmfGRl8GaJlxyVMh4U",
+   "name": "DnD City",
+   "owner": "Will Savino",
+   "place": "Ville",
+   "nuances": [
+    "marché"
+   ]
+  },
+  {
+   "id": "46zdinpzxTjSbHv5NG4Xg5",
+   "name": "DnD - Medieval Town | RPG Fantasy Music | Tabletop D&D Series",
+   "owner": "highway1024",
+   "place": "Ville",
+   "nuances": [
+    "marché",
+    "nuit"
+   ]
+  },
+  {
+   "id": "1sbfCUFJNzTdnzwVoV7T9p",
+   "name": "Lovecraftian Horror | DnD and Gaming",
+   "owner": null,
+   "place": "Rituel",
+   "nuances": [
+    "invocation"
+   ]
+  },
+  {
+   "id": "0uADzKu4SM1f4yHKRuclZH",
+   "name": "DnD Dark Ambient",
+   "owner": "Everrealm Records",
+   "place": "Rituel",
+   "nuances": [
+    "veillée",
+    "invocation"
+   ]
+  },
+  {
+   "id": "3QDYKaubqxQBtvoC6P5eg3",
+   "name": "DnD Villains",
+   "owner": "Will Savino",
+   "place": "Rituel",
+   "nuances": [
+    "invocation"
+   ]
+  },
+  {
+   "id": "3j6OoomA0n8B1pGQA83NtB",
+   "name": "DnD Epic Battle Music",
+   "owner": "Ouranio Recordings",
+   "place": "Combat",
+   "nuances": [
+    "siège",
+    "boss"
+   ]
+  },
+  {
+   "id": "7lpCe4qp2sOslFl70YEQ6K",
+   "name": "DnD | Epic Battle",
+   "owner": "Everrealm Records",
+   "place": "Combat",
+   "nuances": [
+    "boss"
+   ]
+  },
+  {
+   "id": "5OfeOCp481xOMkF4qBAdlW",
+   "name": "DnD Combat",
+   "owner": "Will Savino",
+   "place": "Combat",
+   "nuances": [
+    "escarmouche"
+   ]
+  }
+ ],
+ "artists": [
+  {
+   "id": "2mdKsQcXy7KqmXTa8dA4ei",
+   "name": "Will Savino",
+   "places": [
+    "Ville",
+    "Mer",
+    "Combat",
+    "Grotte"
+   ]
+  },
+  {
+   "id": "17njitvUNAIx81UoflmQyi",
+   "name": "Michael Ghelfi",
+   "places": [
+    "Ville",
+    "Mer",
+    "Forêt",
+    "Grotte"
+   ]
+  },
+  {
+   "id": "05ePZqCxPqNy7VZfDpwTgi",
+   "name": "Ivan Duch",
+   "places": [
+    "Combat",
+    "Ville"
+   ]
+  },
+  {
+   "id": "1uXaU27zS9qxcm1IiilmN9",
+   "name": "Tabletop Rpg Music",
+   "places": [
+    "Taverne",
+    "Combat",
+    "Forêt"
+   ]
+  },
+  {
+   "id": "3sQLJj0wL9ObxPcPtMjX12",
+   "name": "Ambient Realms",
+   "places": [
+    "Grotte",
+    "Forêt"
+   ]
+  },
+  {
+   "id": "74vomhFyEN8f0BWalnRmJc",
+   "name": "Travis Savoie",
+   "places": [
+    "Rituel",
+    "Ville"
+   ]
+  },
+  {
+   "id": "2XDOBQOobSTxtmFhWKdm6x",
+   "name": "Brandon Fiechter",
+   "places": [
+    "Taverne",
+    "Forêt"
+   ]
+  },
+  {
+   "id": "01Er12nK5rrnHx8usFPJAs",
+   "name": "Derek Fiechter",
+   "places": [
+    "Forêt",
+    "Taverne"
+   ]
+  },
+  {
+   "id": "0HCkZtmMJLvUyWT5m0ojBX",
+   "name": "Peter Gundry",
+   "places": [
+    "Rituel",
+    "Château"
+   ]
+  },
+  {
+   "id": "6qDQ6rJG5TOT7PppxBKhqI",
+   "name": "Adrian von Ziegler",
+   "places": [
+    "Forêt"
+   ]
+  },
+  {
+   "id": "77yY2QmM6bYvjJ3y5L2R0v",
+   "name": "Jeremy Soule",
+   "places": [
+    "Ville",
+    "Forêt"
+   ]
+  }
+ ]
+}

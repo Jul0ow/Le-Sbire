@@ -21,5 +21,5 @@ export function EmptyState({ title, text, children }: { title: string; text: str
 const styles = StyleSheet.create({
   box: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   title: { fontFamily: font.title, fontSize: 24, lineHeight: 30, color: ink.text },
-  text: { maxWidth: 360, marginBottom: 8, textAlign: 'center', fontFamily: font.body, fontSize: 16, lineHeight: 22, color: ink.muted },
+  text: { maxWidth: 420, marginBottom: 8, textAlign: 'center', fontFamily: font.body, fontSize: 16, lineHeight: 22, color: ink.muted },
 });
