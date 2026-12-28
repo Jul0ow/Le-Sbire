@@ -1,24 +1,54 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
-import { Text } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { useActiveBoard } from '@/data/queries';
 import { LiveGame } from '@/play/LiveGame';
-import { Button } from '@/ui/Button';
-import { ScreenShell } from '@/ui/ScreenShell';
-import { colors } from '@/ui/theme';
+import { Btn } from '@/prep/ui/Btn';
+import { ink, txt } from '@/prep/ui/kit';
+import { SoberPage } from '@/ui/SoberPage';
 
 export default function Play() {
   useKeepAwake();
   const router = useRouter();
   const active = useActiveBoard();
+  const onPc = Platform.OS === 'web';
 
-  if (active.data) return <LiveGame board={active.data.board} tiles={active.data.tiles} />;
-  if (active.isLoading) return <ScreenShell />;
+  if (active.data) return <LiveGame key={active.data.board.id} board={active.data.board} tiles={active.data.tiles} />;
+  if (active.isLoading) return <View style={styles.wait} />;
+
+  const again = (
+    <Btn
+      kind="primary"
+      title={active.isFetching ? 'Je regarde…' : active.isError ? 'Réessayer' : 'Regarder à nouveau'}
+      disabled={active.isFetching}
+      onPress={() => void active.refetch()}
+      style={styles.button}
+    />
+  );
+  if (active.isError) {
+    return (
+      <SoberPage title="Tableau introuvable">
+        <Text style={txt.muted}>Ta bibliothèque ne répond pas. Vérifie ta connexion internet.</Text>
+        {again}
+      </SoberPage>
+    );
+  }
   return (
-    <ScreenShell>
-      <Text style={{ color: colors.textMuted, fontSize: 16 }}>Aucun tableau actif — prépare une séance</Text>
-      <Button title="Tableaux" variant="primary" onPress={() => router.push('/prep/boards')} />
-    </ScreenShell>
+    <SoberPage title="Aucun tableau actif">
+      <Text style={txt.muted}>
+        {onPc ? 'Active un tableau pour jouer avec.' : 'Sur ton PC, ouvre Tableaux et active celui de ta séance.'}
+      </Text>
+      {onPc ? (
+        <Btn kind="primary" title="Ouvrir Tableaux" onPress={() => router.push('/prep/boards')} style={styles.button} />
+      ) : (
+        again
+      )}
+    </SoberPage>
   );
 }
+
+const styles = StyleSheet.create({
+  wait: { flex: 1, backgroundColor: ink.page },
+  button: { height: 48 },
+});

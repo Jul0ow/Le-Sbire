@@ -1,6 +1,7 @@
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('@/grimoire/useGrimoireFonts', () => ({ useGrimoireFonts: () => true }));
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('@/data/supabase', () => ({ supabase: {} }));
 jest.mock('@/spotify/tokenStore', () => ({
@@ -74,7 +75,7 @@ async function setup(patch: Partial<EngineState> = {}, emptyFirst = false) {
   await repo.saveTiles(board.id, ids.map((ambianceId, position) => ({ ambianceId, position, label: null })));
   await repo.setActiveBoard(board.id);
   const { engine, actions } = mockEngine({ currentTrackUri: 'spotify:track:1', ...patch });
-  await renderWithProviders(
+  const { queryClient } = await renderWithProviders(
     <EngineProvider engine={engine}>
       <Play />
     </EngineProvider>,
@@ -83,7 +84,7 @@ async function setup(patch: Partial<EngineState> = {}, emptyFirst = false) {
   await waitFor(() => screen.getByTestId('game-area'));
   await fireEvent(screen.getByTestId('game-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 580 } } });
   await screen.findByLabelText(/^Forêt, N4 · 1 morceau/);
-  return { ids, actions, engine, repo };
+  return { ids, actions, engine, repo, queryClient };
 }
 
 const tile = (n: number) => screen.getByLabelText(new RegExp(`^Forêt, .*N${n}|^Forêt, (en fondu|en pause)`));
@@ -162,6 +163,16 @@ test('appui long : volume relatif entendu tout de suite, enregistré à la ferme
   await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(5));
 });
 
+test('une relecture pendant le réglage, au retour dans l’app, ne perd pas le volume relatif', async () => {
+  const { repo, queryClient } = await setup();
+  await fireEvent(tile(0), 'longPress');
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await act(async () => queryClient.refetchQueries());
+  await fireEvent.press(screen.getByLabelText('Monter cette ambiance'));
+  await fireEvent.press(screen.getByLabelText('Fermer'));
+  await waitFor(async () => expect((await repo.listAmbiances())[0].volumeOffset).toBe(10));
+});
+
 test('fermer la feuille sans rien changer n’enregistre rien', async () => {
   const { repo } = await setup();
   const writes = [jest.spyOn(repo, 'patchAmbiance'), jest.spyOn(repo, 'saveAmbiance')];
@@ -206,4 +217,29 @@ test('bibliothèque : une ambiance vide est inerte', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Toute la bibliothèque' }));
   await fireEvent.press(await screen.findByLabelText('Forêt, N0 · vide'));
   expect(actions.playAmbiance).not.toHaveBeenCalled();
+});
+
+test('la première ambiance lancée date le tableau, une seule fois', async () => {
+  const { repo } = await setup();
+  const played = jest.spyOn(repo, 'markPlayed').mockRejectedValue(new Error('réseau'));
+  await fireEvent.press(tile(0));
+  await fireEvent.press(tile(2));
+  expect(played).toHaveBeenCalledTimes(1);
+});
+
+test('sans tableau actif, dit quoi faire et relit à la demande', async () => {
+  const repo = createMemoryRepo();
+  await renderWithProviders(<Play />, { repo });
+  await screen.findByText('Aucun tableau actif');
+  const read = jest.spyOn(repo, 'getActiveBoard');
+  await fireEvent.press(screen.getByRole('button', { name: 'Regarder à nouveau' }));
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('bibliothèque injoignable : ne prétend pas qu’il n’y a aucun tableau', async () => {
+  const repo = createMemoryRepo();
+  jest.spyOn(repo, 'getActiveBoard').mockRejectedValue(new Error('réseau'));
+  await renderWithProviders(<Play />, { repo });
+  await screen.findByText('Tableau introuvable');
+  expect(screen.queryByText('Aucun tableau actif')).toBeNull();
 });

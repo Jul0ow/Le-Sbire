@@ -1,0 +1,45 @@
+/* Web seulement : ce que les styles React Native ne savent pas exprimer. */
+:focus-visible {
+  outline: 2px solid #f3ddb0;
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 139, 69, 0.35) transparent;
+}
+
+/* La croix native d'une recherche est bleue. */
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, transparent 45%, #dcc9a0 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, #dcc9a0 45% 55%, transparent 55%);
+}
+
+/* La flèche des propositions, étrangère au dessin des champs. */
+input::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
+[data-spotify] {
+  text-decoration: none;
+}
+[data-spotify]:hover {
+  text-decoration: underline;
+}
+/* Glisser une ambiance ne doit pas sélectionner du texte. */
+[data-drag] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-drag] button {
+  cursor: inherit;
+}
+[data-drag] button[data-press] {
+  cursor: pointer;
+}

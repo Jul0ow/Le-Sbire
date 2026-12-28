@@ -1,13 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { notifyTokensChanged } from '@/auth/useAuthState';
 import { supabase } from '@/data/supabase';
 import { useSpotifyLogin } from '@/spotify/auth';
 import { describeSpotifyError } from '@/spotify/errors';
 import { tokenStore } from '@/spotify/tokenStore';
-import { Button } from '@/ui/Button';
-import { ScreenShell } from '@/ui/ScreenShell';
+import { Btn } from '@/prep/ui/Btn';
+import { Field } from '@/prep/ui/Field';
+import { font, ink, txt } from '@/prep/ui/kit';
+import { SoberPage } from '@/ui/SoberPage';
 
 // Accès statique : Expo inline les variables EXPO_PUBLIC_* à la compilation.
 function missingConfig(): string | null {
@@ -69,78 +71,85 @@ export default function Login() {
     }
   }
 
+  const cannotSignIn = busy || !email || !password;
+
   return (
-    <ScreenShell title="Connexion">
+    <SoberPage title="Le Sbire">
       {missing ? <Text style={styles.error}>{`Configuration manquante : ${missing}`}</Text> : null}
 
       <View style={styles.step}>
-        <Text style={styles.stepTitle}>{signedIn ? '✓ ' : ''}1. Compte Le Sbire</Text>
-        {signedIn ? null : (
+        <Text role="heading" aria-level={2} style={txt.h2}>
+          1. Ton compte
+        </Text>
+        {signedIn ? (
+          <Text style={txt.muted}>Connecté</Text>
+        ) : (
           <>
-            <TextInput
-              style={styles.input}
-              placeholder="Email"
-              placeholderTextColor="#7A7A8C"
+            <Field
+              tall
+              label="Email"
               autoCapitalize="none"
               keyboardType="email-address"
               autoComplete="email"
               value={email}
               onChangeText={setEmail}
             />
-            <TextInput
-              style={styles.input}
-              placeholder="Mot de passe"
-              placeholderTextColor="#7A7A8C"
+            <Field
+              tall
+              label="Mot de passe"
               secureTextEntry
               autoComplete="password"
               value={password}
               onChangeText={setPassword}
+              onSubmitEditing={() => {
+                if (!cannotSignIn) void signIn();
+              }}
             />
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy || !email || !password}
-              onPress={signIn}
-              style={[styles.button, (busy || !email || !password) && styles.disabled]}
-            >
-              <Text style={styles.label}>Se connecter</Text>
-            </Pressable>
+            <Btn
+              kind="primary"
+              title={busy ? 'Connexion…' : 'Se connecter'}
+              disabled={cannotSignIn}
+              onPress={() => void signIn()}
+              style={styles.button}
+            />
           </>
         )}
       </View>
 
       <View style={styles.step}>
-        <Text style={styles.stepTitle}>{spotifyDone ? '✓ ' : ''}2. Spotify</Text>
-        {spotifyDone ? null : (
-          <Pressable
-            accessibilityRole="button"
-            disabled={!spotify.ready || !signedIn}
-            onPress={connectSpotify}
-            style={[styles.button, (!spotify.ready || !signedIn) && styles.disabled]}
-          >
-            <Text style={styles.label}>Se connecter à Spotify</Text>
-          </Pressable>
+        <Text role="heading" aria-level={2} style={txt.h2}>
+          2. Spotify
+        </Text>
+        {spotifyDone ? (
+          <Text style={txt.muted}>Connecté</Text>
+        ) : (
+          <>
+            <Text style={txt.muted}>La musique passe par ton compte Spotify Premium.</Text>
+            <Btn
+              kind={signedIn ? 'primary' : 'plain'}
+              title="Se connecter à Spotify"
+              disabled={!spotify.ready || !signedIn}
+              onPress={() => void connectSpotify()}
+              style={styles.button}
+            />
+          </>
         )}
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button title="Voir la démo Grimoire" onPress={() => router.push('/grimoire/menu')} />
-    </ScreenShell>
+      {error ? (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+      <Btn title="Voir la démo Grimoire" onPress={() => router.push('/grimoire/menu')} style={[styles.button, styles.demo]} />
+    </SoberPage>
   );
 }
 
 const styles = StyleSheet.create({
-  step: { gap: 12, marginBottom: 16 },
-  stepTitle: { color: '#F2F2F7', fontSize: 20, fontWeight: '600' },
-  input: {
-    minHeight: 56,
-    borderRadius: 12,
-    backgroundColor: '#1C1C26',
-    color: '#F2F2F7',
-    paddingHorizontal: 16,
-    fontSize: 18,
-  },
-  button: { minHeight: 56, borderRadius: 12, backgroundColor: '#1DB954', alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.4 },
-  label: { color: '#0F0F14', fontSize: 18, fontWeight: '700' },
-  error: { color: '#FF6B6B', fontSize: 16 },
+  step: { gap: 12, paddingTop: 16, borderTopWidth: 1, borderTopColor: ink.line },
+  // Se touche au pouce sur le téléphone.
+  button: { height: 48 },
+  demo: { marginTop: 8 },
+  error: { fontFamily: font.body, fontSize: 14, lineHeight: 20, color: ink.gold },
 });

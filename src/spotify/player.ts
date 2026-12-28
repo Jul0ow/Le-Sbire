@@ -14,6 +14,9 @@ export type PlaybackState = {
   volumePercent: number | null;
   isPlaying: boolean;
   trackUri: string | null;
+  trackName?: string;
+  /** Morceau demandé, quand Spotify en joue une autre édition, disponible dans le pays du compte. */
+  linkedFrom?: string;
   progressMs: number;
   durationMs: number;
 };
@@ -31,7 +34,7 @@ type ApiState = {
   device: { id: string; volume_percent: number | null };
   is_playing: boolean;
   progress_ms?: number | null;
-  item?: { uri: string; duration_ms: number } | null;
+  item?: { uri: string; name?: string; duration_ms: number; linked_from?: { uri?: string } } | null;
 };
 
 const dev = (id: string) => encodeURIComponent(id);
@@ -60,6 +63,8 @@ export async function getState(): Promise<PlaybackState | null> {
     volumePercent: s.device.volume_percent ?? null,
     isPlaying: s.is_playing,
     trackUri: s.item?.uri ?? null,
+    trackName: s.item?.name,
+    linkedFrom: s.item?.linked_from?.uri,
     progressMs: s.progress_ms ?? 0,
     durationMs: s.item?.duration_ms ?? 0,
   };

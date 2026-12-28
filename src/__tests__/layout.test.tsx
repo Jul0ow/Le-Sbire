@@ -31,9 +31,8 @@ jest.mock('@/spotify/tokenStore', () => ({
 }));
 
 import { render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
-import { createMemoryRepo } from '@/data/memoryRepo';
-import { renderWithProviders } from '@/test-utils/renderWithProviders';
 import RootLayout from '../../app/_layout';
 import Index from '../../app/index';
 
@@ -81,30 +80,17 @@ describe('garde d’accès', () => {
 });
 
 describe('accueil', () => {
-  async function renderIndex(withBoard: boolean) {
-    const repo = createMemoryRepo();
-    if (withBoard) {
-      const a = await repo.saveAmbiance({ place: 'Ville', nuance: 'Taverne', color: '#fff', icon: 'x', volumeOffset: 0 });
-      const b = await repo.saveBoard({ name: 'Séance 1' });
-      await repo.saveTiles(
-        b.id,
-        Array.from({ length: 5 }, (_, i) => ({ position: i, ambianceId: a.id, label: null })),
-      );
-      await repo.setActiveBoard(b.id);
-    }
-    await renderWithProviders(<Index />, { repo });
-  }
-
-  it('Jouer disabled without active board', async () => {
-    await renderIndex(false);
-    await waitFor(() => expect(screen.getByText('Aucun tableau actif — prépare une séance')).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Jouer' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Préparer' })).toBeEnabled();
+  const os = Platform.OS;
+  afterEach(() => {
+    Platform.OS = os;
   });
 
-  it('Jouer enabled with active board', async () => {
-    await renderIndex(true);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Jouer' })).toBeEnabled());
-    expect(screen.queryByText('Aucun tableau actif — prépare une séance')).toBeNull();
+  it.each([
+    ['android', '/play'],
+    ['web', '/prep/library'],
+  ] as const)('%s ouvre %s', async (platform, href) => {
+    Platform.OS = platform;
+    await render(<Index />);
+    expect(mockRedirect).toHaveBeenCalledWith(href);
   });
 });

@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '../global.css';
+
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAuthState } from '@/auth/useAuthState';
 import { RepoProvider, useRepo } from '@/data/queries';
+import { color } from '@/grimoire/theme.generated';
 import { loopbackUrl } from '@/spotify/loopback';
 
 // Avant tout affichage : la session et la connexion Spotify sont propres à chaque adresse.
@@ -23,8 +26,8 @@ function Guarded() {
 
   if (status === 'loading') {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0F0F14', justifyContent: 'center' }}>
-        <ActivityIndicator color="#F2F2F7" />
+      <View style={{ flex: 1, backgroundColor: color.leather, justifyContent: 'center' }}>
+        <ActivityIndicator color={color.textMuted} />
       </View>
     );
   }
@@ -39,7 +42,7 @@ function Guarded() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0F0F14' },
+          contentStyle: { backgroundColor: color.leather },
         }}
       />
       {redirect ? <Redirect href={redirect} /> : null}
@@ -54,6 +57,12 @@ function Providers({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
+  // Au retour dans l'app, le téléphone relit ce qui a été préparé sur PC. Le navigateur le fait seul.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (state) => focusManager.setFocused(state === 'active'));
+    return () => sub.remove();
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <Providers>

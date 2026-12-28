@@ -20,9 +20,13 @@ Application Android et web (Expo SDK 58) qui sert de télécommande Spotify à u
 6. APK Android : `npm i -g eas-cli`, `eas login`, `eas build -p android --profile preview`, puis installer l'APK.
 7. Déploiement web : `npx expo export -p web && eas deploy --prod`.
 
+## Préparer et jouer
+
+Sur PC, l'app s'ouvre sur « Préparer » (Bibliothèque, Explorer, Trier, À revoir, Tableaux), pensé pour une fenêtre d'au moins 1100 × 720. Sur Android, elle s'ouvre directement sur l'écran de jeu, avec le tableau actif. En développement, `/lab` contient un essai de l'écoute pendant le tri.
+
 ## Écran Grimoire
 
-C'est l'écran de jeu (`/play`). La gravure de chaque ambiance se choisit dans sa page de préparation ; sans choix, l'app en propose une d'après le lieu.
+C'est l'écran de jeu (`/play`). La gravure de chaque ambiance se choisit en la créant ou en la renommant, dans Bibliothèque ; sans choix, l'app en propose une d'après le lieu.
 
 Il tourne aussi sur données d'exemple, sans compte : bouton « Voir la démo Grimoire » de l'écran de connexion, ou `/grimoire?n=5` à `?n=8` sur le web. Tous les états sont sur `/grimoire/etats`.
 

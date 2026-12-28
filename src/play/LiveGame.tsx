@@ -1,17 +1,17 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { SYNC_MS, useEngine, type EngineState, type Origin } from '@/audio/engine';
-import { keys, useAmbiances, usePatchAmbiance, useRepo } from '@/data/queries';
+import { keys, useAllEntries, useAmbiances, usePatchAmbiance, useRepo } from '@/data/queries';
+import { keptCounts } from '@/domain/entries';
 import type { Ambiance, Board, Tile } from '@/domain/types';
 import { clampOffset } from '@/domain/volume';
 import type { DeviceKind } from '@/grimoire/DeviceRow';
 import { GameView } from '@/grimoire/GameView';
 import { describeSpotifyError } from '@/spotify/errors';
 import type { Device } from '@/spotify/player';
-import { prefs } from '@/spotify/tokenStore';
-import { LAST_DEVICE_KEY } from '@/ui/DevicePicker';
+import { LAST_DEVICE_KEY, prefs } from '@/spotify/tokenStore';
 
 import { ambianceView } from './ambianceView';
 import { MASTER_KEY, parseMaster } from './master';
@@ -72,8 +72,8 @@ type LiveGameProps = { board: Board; tiles: Tile[] };
 
 /** L'écran de jeu, branché sur la bibliothèque et sur Spotify. */
 export function LiveGame({ board, tiles }: LiveGameProps) {
-  const repo = useRepo();
   const qc = useQueryClient();
+  const repo = useRepo();
   const engine = useEngine((s) => s);
   const { sync, setMaster } = engine;
   const { devices, error: deviceError, refresh, choose } = useDevices(engine);
@@ -88,14 +88,14 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
     return () => clearInterval(id);
   }, [sync]);
 
-  const entries = useQueries({
-    queries: ambiances.map((a) => ({ queryKey: keys.entries(a.id), queryFn: () => repo.listEntries(a.id) })),
-  });
+  const entries = useAllEntries().data;
+  const counts = useMemo(() => (entries ? keptCounts(entries) : null), [entries]);
 
-  const view = (a: Ambiance, label?: string | null) => {
-    const kept = entries[ambiances.indexOf(a)]?.data?.filter((e) => e.status === 'kept');
-    return ambianceView(a, kept?.length, label);
-  };
+  /** Volume relatif en cours de réglage : une relecture au retour dans l'app ne doit pas l'effacer. */
+  const [tuning, setTuning] = useState<{ id: string; volumeOffset: number } | null>(null);
+
+  const view = (a: Ambiance, label?: string | null) =>
+    ambianceView(tuning?.id === a.id ? { ...a, ...tuning } : a, counts ? (counts[a.id] ?? 0) : undefined, label);
 
   const boardItems = tiles.flatMap((t) => {
     const a = ambiances.find((x) => x.id === t.ambianceId);
@@ -110,18 +110,21 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
 
   const { transition, currentAmbianceId, currentOrigin, deviceId } = engine;
   const current = currentAmbianceId ? { id: currentAmbianceId, origin: currentOrigin } : null;
-  const track = entries[ambiances.findIndex((a) => a.id === currentAmbianceId)]?.data?.find(
-    (e) => e.trackUri === engine.currentTrackUri,
-  );
+  const track = entries?.find((e) => e.ambianceId === currentAmbianceId && e.trackUri === engine.currentTrackUri);
 
   // Sans appareil, le moteur ne peut que le redire : la ligne dédiée dit quoi faire.
   const engineError = deviceId ? engine.error : null;
 
-  /** Ambiance dont le volume relatif a bougé depuis l'ouverture de sa feuille. */
-  const retuned = useRef<string | null>(null);
+  /** La séance commence à la première ambiance lancée. */
+  const played = useRef(false);
 
   /** Relancer ce qui joue déjà ne coupe pas la musique : on reprend, et on allume la tuile. */
   const launch = (id: string, origin: Origin) => {
+    if (!played.current) {
+      played.current = true;
+      // Sert à dater le tableau sur PC ; la partie passe avant.
+      repo.markPlayed(board.id).catch(() => {});
+    }
     if (transition?.to.id === id) return;
     if (transition || id !== currentAmbianceId) return void engine.playAmbiance(id, origin);
     if (origin === 'board') engine.light();
@@ -130,8 +133,7 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
 
   const setRelative = (id: string, value: number) => {
     const volumeOffset = clampOffset(value);
-    retuned.current = id;
-    qc.setQueryData<Ambiance[]>(keys.ambiances, (list) => list?.map((a) => (a.id === id ? { ...a, volumeOffset } : a)));
+    setTuning({ id, volumeOffset });
     void engine.setOffset(id, volumeOffset);
   };
 
@@ -166,10 +168,11 @@ export function LiveGame({ board, tiles }: LiveGameProps) {
       }}
       onRelative={setRelative}
       onRelativeDone={(id) => {
-        if (retuned.current !== id) return;
-        retuned.current = null;
-        const a = qc.getQueryData<Ambiance[]>(keys.ambiances)?.find((x) => x.id === id);
-        if (a) save.mutate({ id, volumeOffset: a.volumeOffset });
+        if (tuning?.id !== id) return;
+        const { volumeOffset } = tuning;
+        qc.setQueryData<Ambiance[]>(keys.ambiances, (list) => list?.map((a) => (a.id === id ? { ...a, volumeOffset } : a)));
+        setTuning(null);
+        save.mutate({ id, volumeOffset });
       }}
       onDevice={(id) => {
         const d = devices.find((x) => x.id === id);
